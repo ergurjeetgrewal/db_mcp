@@ -32,3 +32,6 @@ Thumbs.db
 
 # Local MCP / agent noise
 *.log
+
+# Local planning / notes (not committed)
+docs/
