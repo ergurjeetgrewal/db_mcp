@@ -277,7 +277,7 @@ def create_admin_app(*, prefix: str = ADMIN_PREFIX) -> Starlette:
             "is_enabled": row.is_enabled,
         }
         body = _infra_form(
-            action=f"{p}/infras/{escape(infra_id)}",
+            action=f"{p}/infras/{infra_id}",
             values=values,
             password_set=row.password_set,
             is_new=False,
@@ -319,7 +319,7 @@ def create_admin_app(*, prefix: str = ADMIN_PREFIX) -> Starlette:
             row = store.get_by_infra_id(infra_id)
             values = {k: form.get(k) for k in form}
             body = _infra_form(
-                action=f"{p}/infras/{escape(infra_id)}",
+                action=f"{p}/infras/{infra_id}",
                 values=values,
                 password_set=bool(row and row.password_set),
                 error=str(exc),
