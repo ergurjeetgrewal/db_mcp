@@ -1,10 +1,10 @@
-# multi-db-mcp
+# multi-dbs-mcp
 
 Local **Database MCP** for AI agents: resolve a connection across MySQL / Postgres / SQL Server, then run SQL with safety policy, optional human write approval, and a small Admin UI for credentials.
 
 No Docker. No cloud account. Your machines, your databases.
 
-> **Naming note:** The published distribution is **`multi-db-mcp`** (PyPI + npm). The Python import package remains **`db_mcp`** (`python -m db_mcp`). Env vars and the default data home stay `DB_MCP_*` / `~/.db-mcp` for compatibility.
+> **Naming note:** The published distribution is **`multi-dbs-mcp`** (PyPI + npm). The Python import package remains **`db_mcp`** (`python -m db_mcp`). Env vars and the default data home stay `DB_MCP_*` / `~/.db-mcp` for compatibility.
 
 ---
 
@@ -15,15 +15,15 @@ Requires **Python 3.11+**. The npm path still needs Python (it launches the PyPI
 **Primary (MCP clients / Cursor):**
 
 ```bash
-npx -y multi-db-mcp init --ide cursor
+npx -y multi-dbs-mcp init --ide cursor
 ```
 
 ```json
 {
   "mcpServers": {
-    "multi-db-mcp": {
+    "multi-dbs-mcp": {
       "command": "npx",
-      "args": ["-y", "multi-db-mcp"],
+      "args": ["-y", "multi-dbs-mcp"],
       "env": {
         "DB_MCP_HOME": "C:\\Users\\YOU\\.db-mcp"
       }
@@ -36,13 +36,13 @@ npx -y multi-db-mcp init --ide cursor
 
 ```bash
 # requires uv: https://docs.astral.sh/uv/getting-started/installation/
-uv tool install multi-db-mcp
-# installs multi-db-mcp / multi-db-mcp-admin into uv's tool bin directory
+uv tool install multi-dbs-mcp
+# installs multi-dbs-mcp / multi-dbs-mcp-admin into uv's tool bin directory
 # if uv warns that this directory is not on PATH, run:  uv tool update-shell
 # then open a new shell
-# ephemeral (no PATH install):  uvx multi-db-mcp
-# or (no uv needed):  pipx install multi-db-mcp
-# or:  pip install multi-db-mcp
+# ephemeral (no PATH install):  uvx multi-dbs-mcp
+# or (no uv needed):  pipx install multi-dbs-mcp
+# or:  pip install multi-dbs-mcp
 ```
 
 From a clone (editable):
@@ -54,15 +54,15 @@ python -m venv .venv
 .venv/bin/python -m pip install -e .
 ```
 
-Legacy console scripts `db-mcp` / `db-mcp-admin` remain as aliases of `multi-db-mcp` / `multi-db-mcp-admin`.
+Legacy console scripts `db-mcp` / `db-mcp-admin` remain as aliases of `multi-dbs-mcp` / `multi-dbs-mcp-admin`.
 
 ---
 
 ## Init (wires your IDE)
 
 ```bash
-multi-db-mcp init --ide cursor
-# or: npx -y multi-db-mcp init --ide cursor
+multi-dbs-mcp init --ide cursor
+# or: npx -y multi-dbs-mcp init --ide cursor
 ```
 
 What it does for you:
@@ -71,7 +71,7 @@ What it does for you:
 2. Writes `.env`, generates `DB_MCP_CREDS_KEY` if blank
 3. Picks a free Admin port (default prefer **8000**) and stores `DB_MCP_PORT`
 4. Initializes the local SQLite control DB
-5. Registers the **multi-db-mcp** MCP server in the IDE you chose
+5. Registers the **multi-dbs-mcp** MCP server in the IDE you chose
 
 | Flag | Meaning |
 |------|---------|
@@ -94,7 +94,7 @@ Add your database hosts and credentials under **Infras**. Passwords stay encrypt
 Same entrypoints:
 
 ```bash
-multi-db-mcp-admin init --ide all
+multi-dbs-mcp-admin init --ide all
 python -m db_mcp init --ide vscode
 ```
 
@@ -114,7 +114,7 @@ python -m db_mcp init --ide vscode
 Init does **not** load any company data. Copy the example and adapt:
 
 ```bash
-multi-db-mcp-admin seed-infras --config examples/infras.seed.example.yaml
+multi-dbs-mcp-admin seed-infras --config examples/infras.seed.example.yaml
 ```
 
 See [`examples/infras.seed.example.yaml`](examples/infras.seed.example.yaml) for direct MySQL/Postgres, catalog tenants, and SQL Server Windows-auth shapes.
@@ -131,8 +131,8 @@ Policy defaults live in [`config/policy.yaml`](config/policy.yaml).
 | Control DB | `data/control.sqlite` under data home |
 | Env file | `<data-home>/.env` |
 | Admin | `http://127.0.0.1:$DB_MCP_PORT/admin` |
-| MCP server name | `multi-db-mcp` |
-| PyPI / npm | `multi-db-mcp` |
+| MCP server name | `multi-dbs-mcp` |
+| PyPI / npm | `multi-dbs-mcp` |
 | Python import | `db_mcp` |
 
 ---
@@ -150,7 +150,7 @@ Policy defaults live in [`config/policy.yaml`](config/policy.yaml).
 
 ```text
 db_mcp/                 # Python import package (MCP server + Admin + safety)
-npm/                    # Thin Node shim → uvx multi-db-mcp (npx UX)
+npm/                    # Thin Node shim → uvx multi-dbs-mcp (npx UX)
 config/policy.yaml      # defaults (no secrets)
 examples/               # sample seed YAML only
 LICENSE                 # MIT
@@ -182,9 +182,9 @@ cd npm && npm pack && npm publish --access public
 
 | Issue | Fix |
 |-------|-----|
-| Tools missing in IDE | Re-run `multi-db-mcp init --ide <ide>`; reload MCP |
+| Tools missing in IDE | Re-run `multi-dbs-mcp init --ide <ide>`; reload MCP |
 | Admin port busy | Init / sidecar auto-picks a free port and updates `DB_MCP_PORT` |
-| Decrypt / missing key | `multi-db-mcp-admin ensure-env` or `multi-db-mcp init` |
+| Decrypt / missing key | `multi-dbs-mcp-admin ensure-env` or `multi-dbs-mcp init` |
 | Resolve / login failed | Admin → Infras → set username/password |
 | SQL Server Windows auth | Run the IDE as the domain user that can reach the server |
 | `npx` / `uvx` first run slow | Expected: downloads `uv` + PyPI wheel once; later starts use cache |

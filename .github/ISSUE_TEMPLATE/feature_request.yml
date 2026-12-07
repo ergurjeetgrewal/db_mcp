@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest an improvement for multi-db-mcp
+description: Suggest an improvement for multi-dbs-mcp
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
@@ -14,7 +14,7 @@ body:
     id: proposal
     attributes:
       label: Proposed solution
-      description: How should multi-db-mcp behave?
+      description: How should multi-dbs-mcp behave?
     validations:
       required: true
   - type: textarea

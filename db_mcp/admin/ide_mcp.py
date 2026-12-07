@@ -1,4 +1,4 @@
-"""Register multi-db-mcp in user-level MCP configs for Cursor, Claude Desktop, and VS Code."""
+"""Register multi-dbs-mcp in user-level MCP configs for Cursor, Claude Desktop, and VS Code."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from db_mcp.paths import data_home
 IdeName = Literal["cursor", "claude", "vscode"]
 SUPPORTED_IDES: tuple[IdeName, ...] = ("cursor", "claude", "vscode")
 
-DEFAULT_SERVER_NAME = "multi-db-mcp"
+DEFAULT_SERVER_NAME = "multi-dbs-mcp"
 
 LEGACY_SERVER_NAMES = (
     "orion-db",
@@ -42,7 +42,7 @@ def resolve_python_command(project_root: Path | None = None) -> tuple[str, list[
     if nix.is_file():
         return str(nix), ["-m", "db_mcp"]
 
-    for cli_name in ("multi-db-mcp", "db-mcp"):
+    for cli_name in ("multi-dbs-mcp", "db-mcp"):
         on_path = shutil.which(cli_name)
         if on_path:
             return on_path, []

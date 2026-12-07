@@ -1,5 +1,5 @@
 name: Bug report
-description: Report unexpected behavior in multi-db-mcp
+description: Report unexpected behavior in multi-dbs-mcp
 title: "[Bug]: "
 labels: ["bug"]
 body:

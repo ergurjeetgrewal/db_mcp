@@ -2,13 +2,13 @@
 "use strict";
 
 /**
- * Thin npx shim for multi-db-mcp.
+ * Thin npx shim for multi-dbs-mcp.
  * Launches the PyPI package via uvx (preferred) or python -m db_mcp (fallback).
  * Does not reimplement the MCP server — stdio is inherited transparently.
  *
  * Env:
  *   DB_MCP_CMD              JSON array override, e.g. ["python","-m","db_mcp"]
- *   DB_MCP_PYTHON_PACKAGE   Spec for uvx (default multi-db-mcp==<this package version>)
+ *   DB_MCP_PYTHON_PACKAGE   Spec for uvx (default multi-dbs-mcp==<this package version>)
  *   DB_MCP_NO_AUTO_INSTALL  Set to 1 to skip auto-installing uv
  */
 
@@ -33,7 +33,7 @@ function parseCmdOverride() {
     }
     return parsed.map(String);
   } catch (err) {
-    process.stderr.write(`[multi-db-mcp] Invalid DB_MCP_CMD: ${err.message}\n`);
+    process.stderr.write(`[multi-dbs-mcp] Invalid DB_MCP_CMD: ${err.message}\n`);
     process.exit(2);
   }
 }
@@ -69,7 +69,7 @@ function run(command, args) {
 
   child.on("error", (err) => {
     clearForwarding();
-    process.stderr.write(`[multi-db-mcp] Failed to start ${command}: ${err.message}\n`);
+    process.stderr.write(`[multi-dbs-mcp] Failed to start ${command}: ${err.message}\n`);
     process.exit(1);
   });
   child.on("exit", (code, signal) => {
@@ -93,25 +93,25 @@ function main() {
 
   const version = packageVersion();
   const spec =
-    (process.env.DB_MCP_PYTHON_PACKAGE || "").trim() || `multi-db-mcp==${version}`;
+    (process.env.DB_MCP_PYTHON_PACKAGE || "").trim() || `multi-dbs-mcp==${version}`;
 
   const { uvx, error } = resolveUvx();
   if (uvx) {
     process.stderr.write(
-      `[multi-db-mcp] using uvx → ${spec} (Python package; Node is only a launcher)\n`
+      `[multi-dbs-mcp] using uvx → ${spec} (Python package; Node is only a launcher)\n`
     );
     run(uvx, [spec, ...argv]);
     return;
   }
 
-  process.stderr.write(`[multi-db-mcp] ${error || "uvx unavailable"}\n`);
-  process.stderr.write("[multi-db-mcp] falling back to python -m db_mcp …\n");
+  process.stderr.write(`[multi-dbs-mcp] ${error || "uvx unavailable"}\n`);
+  process.stderr.write("[multi-dbs-mcp] falling back to python -m db_mcp …\n");
 
   const py = findPython();
   if (!py) {
     process.stderr.write(
-      "[multi-db-mcp] No Python found. Install Python 3.11+, then:\n" +
-        "  pip install multi-db-mcp\n" +
+      "[multi-dbs-mcp] No Python found. Install Python 3.11+, then:\n" +
+        "  pip install multi-dbs-mcp\n" +
         "or install uv: https://docs.astral.sh/uv/getting-started/installation/\n"
     );
     process.exit(1);

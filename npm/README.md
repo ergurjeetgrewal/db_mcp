@@ -1,25 +1,25 @@
-# multi-db-mcp
+# multi-dbs-mcp
 
-Thin **npx** launcher for the [multi-db-mcp](https://pypi.org/project/multi-db-mcp/) Python MCP server.
+Thin **npx** launcher for the [multi-dbs-mcp](https://pypi.org/project/multi-dbs-mcp/) Python MCP server.
 
 Node does **not** replace Python: this package finds or installs [`uv`](https://docs.astral.sh/uv/), then runs:
 
 ```text
-uvx multi-db-mcp==<same version as this npm package>
+uvx multi-dbs-mcp==<same version as this npm package>
 ```
 
 ## Quick start (Cursor / MCP)
 
 ```bash
-npx -y multi-db-mcp init --ide cursor
+npx -y multi-dbs-mcp init --ide cursor
 ```
 
 ```json
 {
   "mcpServers": {
-    "multi-db-mcp": {
+    "multi-dbs-mcp": {
       "command": "npx",
-      "args": ["-y", "multi-db-mcp"],
+      "args": ["-y", "multi-dbs-mcp"],
       "env": {
         "DB_MCP_HOME": "C:\\Users\\YOU\\.db-mcp"
       }
@@ -45,10 +45,10 @@ npx -y multi-db-mcp init --ide cursor
 | Env | Meaning |
 |-----|---------|
 | `DB_MCP_CMD` | JSON array command override, e.g. `["python","-m","db_mcp"]` |
-| `DB_MCP_PYTHON_PACKAGE` | Alternate uvx spec (default `multi-db-mcp==<npm version>`) |
+| `DB_MCP_PYTHON_PACKAGE` | Alternate uvx spec (default `multi-dbs-mcp==<npm version>`) |
 | `DB_MCP_NO_AUTO_INSTALL` | `1` = do not auto-install uv |
 
 ## Source
 
 GitHub: [ergurjeetgrewal/db_mcp](https://github.com/ergurjeetgrewal/db_mcp)  
-Python import package name remains `db_mcp`; only the distribution name is `multi-db-mcp`.
+Python import package name remains `db_mcp`; only the distribution name is `multi-dbs-mcp`.

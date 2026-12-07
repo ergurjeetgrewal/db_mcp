@@ -1,4 +1,4 @@
-# Publish multi-db-mcp npm shim: dist-tag next (main-dev) or latest (main / v* tags).
+# Publish multi-dbs-mcp npm shim: dist-tag next (main-dev) or latest (main / v* tags).
 # Prefer OIDC Trusted Publishing (no NPM_TOKEN). Fallback: environment secret NPM_TOKEN for bootstrap only.
 name: Publish npm
 

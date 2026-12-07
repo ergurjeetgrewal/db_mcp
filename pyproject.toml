@@ -3,13 +3,13 @@ requires = ["setuptools>=84.2.1", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "multi-db-mcp"
+name = "multi-dbs-mcp"
 version = "0.1.0"
 description = "Multi-database MCP server — resolve then raw SQL (MySQL, Postgres, SQL Server) with a local Admin UI"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
-authors = [{ name = "multi-db-mcp contributors" }]
+authors = [{ name = "multi-dbs-mcp contributors" }]
 keywords = ["mcp", "database", "multi-db", "mysql", "postgres", "sqlserver", "ai-agent", "model-context-protocol"]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -43,8 +43,8 @@ Repository = "https://github.com/ergurjeetgrewal/db_mcp"
 Issues = "https://github.com/ergurjeetgrewal/db_mcp/issues"
 
 [project.scripts]
-multi-db-mcp = "db_mcp.__main__:main"
-multi-db-mcp-admin = "db_mcp.admin.cli:main"
+multi-dbs-mcp = "db_mcp.__main__:main"
+multi-dbs-mcp-admin = "db_mcp.admin.cli:main"
 # Legacy aliases (same entry points)
 db-mcp = "db_mcp.__main__:main"
 db-mcp-admin = "db_mcp.admin.cli:main"

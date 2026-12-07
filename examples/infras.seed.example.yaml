@@ -1,7 +1,7 @@
-# Example infra shells for multi-db-mcp (hosts/databases only — no usernames/passwords).
+# Example infra shells for multi-dbs-mcp (hosts/databases only — no usernames/passwords).
 # Copy and edit, then:
-#   multi-db-mcp-admin seed-infras --config path/to/your-copy.yaml
-# Or skip seeding and add infras in the Admin UI after `multi-db-mcp init`.
+#   multi-dbs-mcp-admin seed-infras --config path/to/your-copy.yaml
+# Or skip seeding and add infras in the Admin UI after `multi-dbs-mcp init`.
 #
 # Init does NOT load this file automatically.
 

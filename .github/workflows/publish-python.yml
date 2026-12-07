@@ -1,4 +1,4 @@
-# Publish multi-db-mcp to TestPyPI (main-dev) or PyPI (main / v* tags).
+# Publish multi-dbs-mcp to TestPyPI (main-dev) or PyPI (main / v* tags).
 # Requires Trusted Publishers registered for workflow filename + environment.
 name: Publish Python
 
