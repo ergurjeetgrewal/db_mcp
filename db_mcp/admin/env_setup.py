@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import socket
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -68,7 +69,22 @@ def persist_admin_url(
     path = root / "admin.url"
     if path.is_file() and not overwrite:
         return path
-    path.write_text(admin_ui_url(host, port) + "\n", encoding="utf-8")
+    payload = admin_ui_url(host, port) + "\n"
+    # Same-directory temp + replace so concurrent readers never see a truncated file.
+    fd, tmp_name = tempfile.mkstemp(prefix="admin.url.", suffix=".tmp", dir=root)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     return path
 
 
