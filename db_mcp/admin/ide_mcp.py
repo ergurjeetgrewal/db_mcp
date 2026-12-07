@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import sysconfig
+import tomllib
 from pathlib import Path
 from typing import Any, Literal
 
@@ -79,8 +80,13 @@ def _find_cli(name: str) -> str | None:
 
     for scripts in _script_dirs():
         for candidate in (scripts / name, scripts / f"{name}.exe"):
-            if candidate.is_file():
-                return str(candidate)
+            if not candidate.is_file():
+                continue
+            # PATH hits already require executability via shutil.which; mirror that
+            # for off-PATH script-dir scans (POSIX non-exec files must not win).
+            if sys.platform != "win32" and not os.access(candidate, os.X_OK):
+                continue
+            return str(candidate)
     return None
 
 
@@ -137,10 +143,11 @@ def _looks_like_checkout_root(root: Path) -> bool:
     if not pyproject.is_file():
         return False
     try:
-        text = pyproject.read_text(encoding="utf-8")
-    except OSError:
+        data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
         return False
-    return 'name = "multi-dbs-mcp"' in text or "name = 'multi-dbs-mcp'" in text
+    name = data.get("project", {}).get("name")
+    return name in {"multi-dbs-mcp", "db-mcp"}
 
 
 def build_mcp_entry(
@@ -167,12 +174,15 @@ def build_mcp_entry(
 
 def build_vscode_entry(*, project_root: Path | None = None) -> dict[str, Any]:
     base = build_mcp_entry(project_root=project_root)
-    return {
+    entry: dict[str, Any] = {
         "type": "stdio",
         "command": base["command"],
         "args": base["args"],
         "env": base["env"],
     }
+    if "cwd" in base:
+        entry["cwd"] = base["cwd"]
+    return entry
 
 
 def cursor_mcp_path() -> Path:
