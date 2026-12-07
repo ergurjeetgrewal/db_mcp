@@ -76,13 +76,18 @@ What it does for you:
 | `--port 8000` | Preferred Admin port (auto-falls back if busy) |
 | `--seed path.yaml` | Optional infra shells (see examples) |
 
-Then **reload MCP** in the IDE and open Admin:
+Then **reload MCP** in the IDE (that starts Admin). Init prints the final Admin URL; later you can rediscover it anytime:
 
-```text
-http://127.0.0.1:<DB_MCP_PORT>/admin
+```bash
+multi-dbs-mcp-admin admin-url          # print URL + up/down (pip/uv install)
+multi-dbs-mcp-admin admin-url --open   # open in browser
+npx -y multi-dbs-mcp admin-url         # same via npx (no PATH scripts needed)
+npx -y multi-dbs-mcp admin-url --open
 ```
 
-Add your database hosts and credentials under **Infras**. Passwords stay encrypted locally — never commit `.env` or `data/*.sqlite`.
+The same URL is written to `<data-home>/admin.url`, and agents can call the `get_admin_url` MCP tool.
+
+Add your database hosts and credentials under **Infras**. Passwords stay encrypted locally — never commit `.env`, `admin.url`, or `data/*.sqlite`.
 
 Same entrypoints:
 
@@ -123,7 +128,7 @@ Policy defaults live in [`config/policy.yaml`](config/policy.yaml).
 | Data home | `DB_MCP_HOME` or `~/.db-mcp` (checkout uses repo root) |
 | Control DB | `data/control.sqlite` under data home |
 | Env file | `<data-home>/.env` |
-| Admin | `http://127.0.0.1:$DB_MCP_PORT/admin` |
+| Admin | `multi-dbs-mcp-admin admin-url` → `http://127.0.0.1:$DB_MCP_PORT/admin` |
 | MCP server name | `multi-dbs-mcp` |
 | PyPI / npm | `multi-dbs-mcp` |
 | Python import | `db_mcp` |

@@ -8,6 +8,7 @@ _ADMIN_COMMANDS = {
     "init",
     "bootstrap",
     "ensure-env",
+    "admin-url",
     "register-mcp",
     "register-cursor-mcp",
     "init-db",

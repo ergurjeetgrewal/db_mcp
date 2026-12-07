@@ -1,6 +1,7 @@
 # Secrets / local control plane
 .env
 *.env.local
+admin.url
 data/*.sqlite
 data/*.sqlite-*
 !.gitkeep
