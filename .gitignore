@@ -1,0 +1,34 @@
+# Secrets / local control plane
+.env
+*.env.local
+data/*.sqlite
+data/*.sqlite-*
+!.gitkeep
+.tmp-db-mcp-home/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local MCP / agent noise
+*.log

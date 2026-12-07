@@ -1,0 +1,151 @@
+from __future__ import annotations
+import re
+import time
+from collections import defaultdict, deque
+from dataclasses import dataclass, field
+from threading import Lock
+from typing import Any, Literal
+import sqlparse
+from sqlparse.sql import Statement
+from db_mcp.safety.classify import SqlClass
+ExplainMode = Literal['off', 'when_no_limit', 'always']
+
+@dataclass(frozen=True)
+class ExplainGateConfig:
+    enabled: bool = False
+    mode: ExplainMode = 'when_no_limit'
+    max_total_cost: float = 50000.0
+    max_estimated_rows: int = 500000
+
+@dataclass(frozen=True)
+class EnvLimitOverride:
+    timeout_ms: int | None = None
+    max_rows: int | None = None
+
+@dataclass(frozen=True)
+class LimitsConfig:
+    single_statement_only: bool = False
+    require_limit_on_select: bool = False
+    forbid_select_star: bool = False
+    min_timeout_ms: int = 1000
+    max_timeout_ms: int = 1800000
+    rate_limit_per_minute: int = 0
+    explain_gate: ExplainGateConfig = field(default_factory=ExplainGateConfig)
+    by_environment: dict[str, EnvLimitOverride] = field(default_factory=dict)
+
+    def public_dict(self) -> dict[str, Any]:
+        return {'single_statement_only': self.single_statement_only, 'require_limit_on_select': self.require_limit_on_select, 'forbid_select_star': self.forbid_select_star, 'min_timeout_ms': self.min_timeout_ms, 'max_timeout_ms': self.max_timeout_ms, 'rate_limit_per_minute': self.rate_limit_per_minute, 'explain_gate': {'enabled': self.explain_gate.enabled, 'mode': self.explain_gate.mode, 'max_total_cost': self.explain_gate.max_total_cost, 'max_estimated_rows': self.explain_gate.max_estimated_rows}, 'by_environment': {k: {'timeout_ms': v.timeout_ms, 'max_rows': v.max_rows} for k, v in self.by_environment.items()}}
+
+def parse_limits(raw: dict[str, Any] | None) -> LimitsConfig:
+    raw = raw or {}
+    eg = raw.get('explain_gate') or {}
+    mode = str(eg.get('mode', 'when_no_limit')).lower()
+    if mode not in ('off', 'when_no_limit', 'always'):
+        mode = 'when_no_limit'
+    by_env: dict[str, EnvLimitOverride] = {}
+    for name, vals in (raw.get('by_environment') or {}).items():
+        if not isinstance(vals, dict):
+            continue
+        by_env[str(name).lower()] = EnvLimitOverride(timeout_ms=int(vals['timeout_ms']) if vals.get('timeout_ms') is not None else None, max_rows=int(vals['max_rows']) if vals.get('max_rows') is not None else None)
+    return LimitsConfig(single_statement_only=bool(raw.get('single_statement_only', False)), require_limit_on_select=bool(raw.get('require_limit_on_select', False)), forbid_select_star=bool(raw.get('forbid_select_star', False)), min_timeout_ms=int(raw.get('min_timeout_ms', 1000)), max_timeout_ms=int(raw.get('max_timeout_ms', 1800000)), rate_limit_per_minute=int(raw.get('rate_limit_per_minute', 0)), explain_gate=ExplainGateConfig(enabled=bool(eg.get('enabled', False)), mode=mode, max_total_cost=float(eg.get('max_total_cost', 50000)), max_estimated_rows=int(eg.get('max_estimated_rows', 500000))), by_environment=by_env)
+
+@dataclass(frozen=True)
+class GuardDecision:
+    allowed: bool
+    code: str
+    message: str
+    details: dict[str, Any] = field(default_factory=dict)
+_LIMIT_RE = re.compile('\\bLIMIT\\s+\\d+|\\bTOP\\s+\\(?\\d+\\)?|\\bFETCH\\s+(FIRST|NEXT)\\s+\\d+|\\bOFFSET\\s+\\d+\\s+ROWS\\s+FETCH\\b', re.I)
+_SELECT_STAR_RE = re.compile('\\bSELECT\\s+\\*\\b', re.I)
+_FROM_RE = re.compile('\\bFROM\\b', re.I)
+
+def has_row_limit(sql: str) -> bool:
+    return bool(_LIMIT_RE.search(sql or ''))
+
+def has_select_star(sql: str) -> bool:
+    return bool(_SELECT_STAR_RE.search(sql or ''))
+
+def has_from_clause(sql: str) -> bool:
+    return bool(_FROM_RE.search(sql or ''))
+
+def statement_count(sql: str) -> int:
+    try:
+        parsed = sqlparse.parse(sql or '')
+    except Exception:
+        return 1
+    n = 0
+    for stmt in parsed:
+        if not isinstance(stmt, Statement):
+            continue
+        flat = str(stmt).strip()
+        if flat and flat != ';':
+            n += 1
+    return n
+
+def evaluate_shape_guards(sql: str, *, sql_class: SqlClass, limits: LimitsConfig) -> GuardDecision:
+    if limits.single_statement_only and statement_count(sql) > 1:
+        return GuardDecision(False, 'LIMITS_DENIED', 'Multiple statements are not allowed (limits.single_statement_only)', {'statement_count': statement_count(sql)})
+    if sql_class != 'read':
+        return GuardDecision(True, 'OK', 'shape ok (non-read)')
+    if limits.forbid_select_star and has_select_star(sql):
+        return GuardDecision(False, 'LIMITS_DENIED', 'SELECT * is forbidden (limits.forbid_select_star)')
+    if limits.require_limit_on_select and has_from_clause(sql) and (not has_row_limit(sql)):
+        return GuardDecision(False, 'LIMITS_DENIED', 'SELECT with FROM requires LIMIT/TOP/FETCH (limits.require_limit_on_select)', {'has_from': True, 'has_limit': False})
+    return GuardDecision(True, 'OK', 'shape ok')
+
+def should_run_explain_gate(sql: str, *, sql_class: SqlClass, limits: LimitsConfig) -> bool:
+    eg = limits.explain_gate
+    if not eg.enabled or eg.mode == 'off' or sql_class != 'read':
+        return False
+    if eg.mode == 'always':
+        return True
+    return has_from_clause(sql) and (not has_row_limit(sql))
+
+class RateLimiter:
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._events: dict[str, deque[float]] = defaultdict(deque)
+
+    def snapshot(self, key: str, *, per_minute: int) -> dict[str, Any]:
+        if per_minute <= 0:
+            return {'key': key, 'limit': 0, 'count': 0, 'remaining': None, 'window_s': 60}
+        now = time.time()
+        with self._lock:
+            q = self._events[key]
+            while q and now - q[0] > 60.0:
+                q.popleft()
+            count = len(q)
+        return {'key': key, 'limit': per_minute, 'count': count, 'remaining': max(0, per_minute - count), 'window_s': 60}
+
+    def check(self, key: str, *, per_minute: int) -> GuardDecision:
+        if per_minute <= 0:
+            return GuardDecision(True, 'OK', 'rate limit disabled', {'limit': 0})
+        now = time.time()
+        window = 60.0
+        with self._lock:
+            q = self._events[key]
+            while q and now - q[0] > window:
+                q.popleft()
+            count = len(q)
+            if count >= per_minute:
+                return GuardDecision(False, 'RATE_LIMITED', f'Rate limit exceeded: max {per_minute} execute_sql calls per minute (ping_connection / explain_sql do not count)', {'key': key, 'limit': per_minute, 'count': count, 'remaining': 0, 'window_s': 60})
+            q.append(now)
+            count = len(q)
+        return GuardDecision(True, 'OK', 'rate ok', {'key': key, 'limit': per_minute, 'count': count, 'remaining': max(0, per_minute - count), 'window_s': 60})
+
+def apply_timeout_ceiling(requested: int, *, limits: LimitsConfig, environment: str, infra_default: int) -> int:
+    value = requested if requested else infra_default
+    env = limits.by_environment.get(environment.lower())
+    if env and env.timeout_ms is not None:
+        value = min(value, env.timeout_ms)
+    value = min(value, limits.max_timeout_ms)
+    floor = max(1, limits.min_timeout_ms)
+    return max(floor, value)
+
+def apply_max_rows_ceiling(requested: int | None, *, limits: LimitsConfig, environment: str, infra_default: int, server_ceiling: int) -> int:
+    value = infra_default if requested is None else int(requested)
+    env = limits.by_environment.get(environment.lower())
+    if env and env.max_rows is not None:
+        value = min(value, env.max_rows)
+    return max(1, min(value, server_ceiling))

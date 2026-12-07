@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "db-mcp"
+version = "0.1.0"
+description = "Database MCP — multi-infra resolve then raw SQL (MySQL, Postgres, SQL Server) with a local Admin UI"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "db-mcp contributors" }]
+keywords = ["mcp", "database", "mysql", "postgres", "sqlserver", "ai-agent"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Database",
+]
+dependencies = [
+  "mcp>=1.6.0,<2",
+  "psycopg[binary]>=3.2",
+  "PyMySQL>=1.1",
+  "pyodbc>=5.0",
+  "PyYAML>=6.0",
+  "sqlparse>=0.5",
+  "python-dotenv>=1.0",
+  "cryptography>=42",
+  "uvicorn>=0.30",
+  "starlette>=0.37",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+db-mcp = "db_mcp.__main__:main"
+db-mcp-admin = "db_mcp.admin.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["db_mcp*"]
+
+[tool.setuptools.package-data]
+db_mcp = ["py.typed", "examples/*.yaml"]

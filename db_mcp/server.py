@@ -1,0 +1,543 @@
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import sys
+import threading
+from typing import Any, Literal, cast
+
+from mcp.server.elicitation import AcceptedElicitation
+from mcp.server.fastmcp import Context, FastMCP
+from pydantic import BaseModel, Field
+from starlette.requests import Request
+from starlette.responses import RedirectResponse, Response
+
+from db_mcp import __version__
+from db_mcp.admin.app import create_admin_app
+from db_mcp.auth.db import AuthDatabase
+from db_mcp.auth.request_context import ClientIpMiddleware
+from db_mcp.auth.settings import load_auth_settings, load_dotenv_auth
+from db_mcp.config import ConfigError
+from db_mcp.service import DatabaseService
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    stream=sys.stderr,
+)
+logger = logging.getLogger("db_mcp.server")
+
+load_dotenv_auth()
+
+DEFAULT_HOST = os.environ.get("DB_MCP_HOST", "127.0.0.1")
+DEFAULT_PORT = int(os.environ.get("DB_MCP_PORT", "8000"))
+
+TransportName = Literal["stdio", "sse", "streamable-http"]
+
+
+def _default_transport() -> TransportName:
+    value = os.environ.get("DB_MCP_TRANSPORT", "stdio").strip().lower()
+    if value in ("stdio", "sse", "streamable-http"):
+        return cast(TransportName, value)
+    return "stdio"
+
+
+def _public_base_url(host: str, port: int) -> str:
+    display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+    return f"http://{display_host}:{port}"
+
+
+mcp = FastMCP(
+    "db-mcp",
+    instructions=(
+        "Database MCP. Multi-infra: list_infras, then resolve_connection, "
+        "then execute_sql on connection_ref for reads. "
+        "Writes (INSERT/UPDATE/DELETE): never use execute_sql. "
+        "Flow: submit_sql_for_review → approve_review (human popup) → "
+        "execute_approved_sql (second human popup before run). "
+        "Use classify_sql / explain_sql / search_audit as helpers. "
+        "Direct infras: resolve with infra_id only. "
+        "Catalog infras: resolve with infra_id + target_id. "
+        "Unknown CALL/EXEC denied unless allowlisted. Never ask for or print passwords. "
+        "HTTP: open local mode — no OAuth/login required."
+    ),
+    host=DEFAULT_HOST,
+    port=DEFAULT_PORT,
+    streamable_http_path="/mcp",
+    sse_path="/sse",
+)
+_service: DatabaseService | None = None
+_auth_db: AuthDatabase | None = None
+_http_wired = False
+_admin_sidecar_started = False
+
+
+def get_service() -> DatabaseService:
+    global _service
+    if _service is None:
+        _service = DatabaseService(auth_db=_auth_db)
+    return _service
+
+
+def _json(data: Any) -> str:
+    return json.dumps(data, indent=2, default=str)
+
+
+@mcp.tool(description="List database engines this MCP supports.")
+def list_engines() -> str:
+    return _json(get_service().list_engines())
+
+
+@mcp.tool(description="List configured database infras plus policy/limits/review/hardening. No secrets.")
+def list_infras() -> str:
+    try:
+        return _json(get_service().list_infras())
+    except ConfigError as exc:
+        return _json({"ok": False, "error": {"code": "CONFIG_ERROR", "message": str(exc)}})
+
+
+@mcp.tool(description="Get safe metadata for one infra_id.")
+def get_infra(infra_id: str) -> str:
+    try:
+        return _json(get_service().get_infra(infra_id))
+    except ConfigError as exc:
+        return _json({"ok": False, "error": {"code": "CONFIG_ERROR", "message": str(exc)}})
+
+
+@mcp.tool(description="Resolve a concrete DB connection and return connection_ref (no passwords).")
+def resolve_connection(
+    infra_id: str,
+    target_id: str | None = None,
+    use_ro_server: bool = True,
+    database: str | None = None,
+) -> str:
+    try:
+        return _json(
+            get_service().resolve_connection(
+                infra_id,
+                target_id=target_id,
+                use_ro_server=use_ro_server,
+                database=database,
+            )
+        )
+    except ConfigError as exc:
+        return _json(
+            {
+                "ok": False,
+                "infra_id": infra_id,
+                "error": {"code": "CONFIG_ERROR", "message": str(exc)},
+            }
+        )
+
+
+@mcp.tool(description="Search catalog targets for a catalog-resolver infra. Never returns password columns.")
+def lookup_targets(
+    infra_id: str,
+    query: str | None = None,
+    target_id: str | None = None,
+    limit: int = 25,
+) -> str:
+    try:
+        return _json(
+            get_service().lookup_targets(
+                infra_id, query=query, target_id=target_id, limit=limit
+            )
+        )
+    except ConfigError as exc:
+        return _json(
+            {
+                "ok": False,
+                "infra_id": infra_id,
+                "error": {"code": "CONFIG_ERROR", "message": str(exc)},
+            }
+        )
+
+
+@mcp.tool(description="Run SELECT 1 on a previously resolved connection_ref.")
+def ping_connection(connection_ref: str, timeout_ms: int | None = None) -> str:
+    return _json(get_service().ping_connection(connection_ref, timeout_ms=timeout_ms))
+
+
+@mcp.tool(description="Classify SQL without executing (read/write/ddl/admin/unknown).")
+def classify_sql(sql: str) -> str:
+    return _json(get_service().classify_sql(sql))
+
+
+@mcp.tool(description="Run EXPLAIN / estimated plan without executing the full query.")
+def explain_sql(
+    connection_ref: str,
+    sql: str,
+    timeout_ms: int | None = None,
+) -> str:
+    return _json(get_service().explain_sql(connection_ref, sql, timeout_ms=timeout_ms))
+
+
+@mcp.tool(description="Execute SQL on connection_ref (read fast path). Writes return REVIEW_REQUIRED.")
+def execute_sql(
+    connection_ref: str,
+    sql: str,
+    timeout_ms: int | None = None,
+    max_rows: int | None = None,
+    params: list[Any] | None = None,
+) -> str:
+    return _json(
+        get_service().execute_sql(
+            connection_ref,
+            sql,
+            timeout_ms=timeout_ms,
+            max_rows=max_rows,
+            params=params,
+        )
+    )
+
+
+class HumanWriteApproval(BaseModel):
+    """Cursor elicitation form — human must explicitly approve the write."""
+
+    approve: bool = Field(description="Check to approve this write. Leave unchecked to cancel.")
+
+
+def _format_write_approval_message(*, step: str, preview: dict[str, Any]) -> str:
+    """Readable multi-line text for Cursor's elicitation popup."""
+    reasons = preview.get("reasons") or []
+    if isinstance(reasons, list) and reasons:
+        reason_block = "\n".join(f"  • {r}" for r in reasons)
+    else:
+        reason_block = "  • (none)"
+    sql = str(preview.get("sql_preview") or "(no SQL preview)").strip()
+    return "\n".join(
+        [
+            step,
+            "",
+            "Target",
+            f"  Infra:       {preview.get('infra_id') or '—'}",
+            f"  Environment: {preview.get('environment') or '—'}",
+            f"  Database:    {preview.get('database') or '—'}",
+            f"  Host:        {preview.get('host') or '—'}",
+            f"  Engine:      {preview.get('engine') or '—'}",
+            f"  Role:        {preview.get('role') or '—'}",
+            "",
+            "Review",
+            f"  Review ID:   {preview.get('review_id') or '—'}",
+            f"  Verdict:     {preview.get('verdict') or '—'}",
+            f"  SQL class:   {preview.get('sql_class') or '—'}",
+            f"  Fingerprint: {preview.get('fingerprint') or '—'}",
+            "",
+            "Reasons",
+            reason_block,
+            "",
+            "SQL to run",
+            sql,
+            "",
+            "Check Approve only if you intend this write to proceed.",
+        ]
+    )
+
+
+async def _elicit_write_approval(ctx: Context, *, message: str) -> dict[str, Any] | None:
+    """Show a human popup. Returns None if approved, else an error payload."""
+    try:
+        result = await ctx.elicit(message=message, schema=HumanWriteApproval)
+    except Exception as exc:
+        logger.warning("write elicitation failed: %s", exc)
+        return {
+            "ok": False,
+            "denied": True,
+            "error": {
+                "code": "HUMAN_APPROVAL_UNAVAILABLE",
+                "message": f"Human approval popup failed ({exc}). Cannot run write without confirmation.",
+            },
+        }
+    if isinstance(result, AcceptedElicitation) and result.data.approve:
+        return None
+    return {
+        "ok": False,
+        "denied": True,
+        "error": {
+            "code": "HUMAN_DENIED",
+            "message": "Human declined or cancelled write approval.",
+        },
+    }
+
+
+@mcp.tool(description="Safety-review SQL and return review_id + verdict (no execute).")
+def submit_sql_for_review(
+    connection_ref: str,
+    sql: str,
+    idempotency_key: str | None = None,
+    run_explain: bool = False,
+    timeout_ms: int | None = None,
+) -> str:
+    return _json(
+        get_service().submit_sql_for_review(
+            connection_ref,
+            sql,
+            idempotency_key=idempotency_key,
+            run_explain=run_explain,
+            timeout_ms=timeout_ms,
+        )
+    )
+
+
+@mcp.tool(
+    description=(
+        "Request human approval for a needs_approval review (Cursor popup). "
+        "Returns approval_token only after the human accepts."
+    )
+)
+async def approve_review(review_id: str, ctx: Context) -> str:
+    preview = get_service().get_review(review_id)
+    if not preview.get("ok"):
+        return _json(preview)
+    if preview.get("verdict") == "deny":
+        return _json(
+            {
+                "ok": False,
+                "denied": True,
+                "review_id": review_id,
+                "error": {"code": "REVIEW_DENIED", "message": "Review verdict is deny"},
+            }
+        )
+    message = _format_write_approval_message(
+        step="Approve this write review (step 1 of 2)",
+        preview=preview,
+    )
+    denied = await _elicit_write_approval(ctx, message=message)
+    if denied is not None:
+        return _json({**denied, "review_id": review_id})
+    return _json(get_service().approve_review(review_id))
+
+
+@mcp.tool(
+    description=(
+        "Execute a reviewed write once. Shows a human confirmation popup before running "
+        "INSERT/UPDATE/DELETE. Requires approval_token when approval_required."
+    )
+)
+async def execute_approved_sql(
+    review_id: str,
+    ctx: Context,
+    approval_token: str | None = None,
+    timeout_ms: int | None = None,
+    max_rows: int | None = None,
+    params: list[Any] | None = None,
+) -> str:
+    preview = get_service().get_review(review_id)
+    if not preview.get("ok"):
+        return _json(preview)
+    if preview.get("sql_class") == "write" or preview.get("approval_required"):
+        message = _format_write_approval_message(
+            step="Confirm execute write (step 2 of 2) — this will run against the database",
+            preview=preview,
+        )
+        denied = await _elicit_write_approval(ctx, message=message)
+        if denied is not None:
+            return _json({**denied, "review_id": review_id})
+    return _json(
+        get_service().execute_approved_sql(
+            review_id,
+            approval_token=approval_token,
+            timeout_ms=timeout_ms,
+            max_rows=max_rows,
+            params=params,
+        )
+    )
+
+
+@mcp.tool(description="Search immutable audit log by fingerprint and/or infra_id.")
+def search_audit(
+    fingerprint: str | None = None,
+    infra_id: str | None = None,
+    limit: int = 50,
+) -> str:
+    return _json(
+        get_service().search_audit(
+            fingerprint=fingerprint, infra_id=infra_id, limit=limit
+        )
+    )
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="db-mcp",
+        description="Database MCP (open local mode + /admin UI).",
+    )
+    parser.add_argument(
+        "--transport",
+        choices=("stdio", "streamable-http", "sse"),
+        default=_default_transport(),
+        help="MCP transport (default: env DB_MCP_TRANSPORT or stdio)",
+    )
+    parser.add_argument(
+        "--host",
+        default=DEFAULT_HOST,
+        help="Bind host for HTTP/SSE (default: env DB_MCP_HOST or 127.0.0.1)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=DEFAULT_PORT,
+        help="Bind port for HTTP/SSE (default: env DB_MCP_PORT or 8000)",
+    )
+    return parser.parse_args(argv)
+
+
+def _enable_control_plane() -> None:
+    """SQLite control DB + service (no OAuth)."""
+    global _auth_db, _service
+    local = load_auth_settings()
+    if local.infra_source == "db":
+        local.require_creds_key()
+    auth_db = AuthDatabase(local)
+    auth_db.migrate_control_db()
+    _auth_db = auth_db
+    _service = DatabaseService(auth_db=_auth_db)
+
+
+def _wire_http_apps() -> None:
+    """Mount open Admin UI + IP middleware on FastMCP HTTP apps (once)."""
+    global _http_wired
+    if _http_wired:
+        return
+    from starlette.routing import Route
+
+    admin_app = create_admin_app()
+    original_http = mcp.streamable_http_app
+    original_sse = mcp.sse_app
+
+    async def root_redirect(_: Request) -> Response:
+        return RedirectResponse("/admin", status_code=302)
+
+    def streamable_http_app():
+        app = original_http()
+        app.add_middleware(ClientIpMiddleware)
+        for route in admin_app.routes:
+            app.routes.append(route)
+        app.routes.insert(0, Route("/", root_redirect, methods=["GET"]))
+        return app
+
+    def sse_app(mount_path: str | None = None):
+        app = original_sse(mount_path)
+        app.add_middleware(ClientIpMiddleware)
+        for route in admin_app.routes:
+            app.routes.append(route)
+        app.routes.insert(0, Route("/", root_redirect, methods=["GET"]))
+        return app
+
+    mcp.streamable_http_app = streamable_http_app  # type: ignore[method-assign]
+    mcp.sse_app = sse_app  # type: ignore[method-assign]
+    _http_wired = True
+
+
+def _start_admin_sidecar(host: str, preferred_port: int) -> int | None:
+    """
+    Expose Admin UI while MCP runs over stdio.
+
+    Uses DB_MCP_PORT from .env (default 8000). If that port is taken, picks a
+    free ephemeral port and writes DB_MCP_PORT back into .env.
+    """
+    global _admin_sidecar_started
+    if _admin_sidecar_started:
+        return preferred_port
+    if os.environ.get("DB_MCP_ADMIN_SIDECAR", "1").strip().lower() in (
+        "0",
+        "false",
+        "no",
+        "off",
+    ):
+        logger.info("admin sidecar disabled (DB_MCP_ADMIN_SIDECAR=0)")
+        return None
+
+    import uvicorn
+
+    from db_mcp.admin.env_setup import allocate_listen_port, upsert_env_value
+
+    port = allocate_listen_port(host, preferred_port)
+    if port != preferred_port:
+        upsert_env_value("DB_MCP_PORT", str(port))
+        os.environ["DB_MCP_PORT"] = str(port)
+        logger.warning(
+            "preferred Admin port %s busy — using %s and updated .env DB_MCP_PORT",
+            preferred_port,
+            port,
+        )
+
+    admin_app = create_admin_app()
+
+    def _run() -> None:
+        try:
+            uvicorn.run(admin_app, host=host, port=port, log_level="warning")
+        except OSError as exc:
+            logger.warning(
+                "admin sidecar could not bind %s:%s (%s) — Admin UI unavailable this session",
+                host,
+                port,
+                exc,
+            )
+
+    thread = threading.Thread(target=_run, name="db-mcp-admin-sidecar", daemon=True)
+    thread.start()
+    _admin_sidecar_started = True
+    logger.info("Admin UI: http://%s:%s/admin (sidecar, open, no login)", host, port)
+    return port
+
+
+def main(argv: list[str] | None = None) -> None:
+    global _auth_db, _service
+    args = _parse_args(argv)
+    mcp.settings.host = args.host
+    mcp.settings.port = args.port
+    http_mode = args.transport in ("streamable-http", "sse")
+    try:
+        _enable_control_plane()
+    except Exception as exc:
+        logger.error("control plane setup failed: %s", exc)
+        raise SystemExit(f"db-mcp control plane error: {exc}") from exc
+
+    if http_mode:
+        _wire_http_apps()
+    else:
+        # Cursor stdio: still expose Admin for credential entry.
+        _start_admin_sidecar(args.host, args.port)
+
+    logger.info(
+        "starting db-mcp version=%s transport=%s host=%s port=%s auth=off sqlite=%s",
+        __version__,
+        args.transport,
+        args.host,
+        args.port,
+        load_auth_settings().sqlite_file,
+    )
+    try:
+        svc = get_service()
+        logger.info("loaded %s infra(s): %s", len(svc.infras), ", ".join(sorted(svc.infras)))
+    except ConfigError as exc:
+        logger.error("config error: %s", exc)
+        raise SystemExit(f"db-mcp config error: {exc}") from exc
+    if http_mode:
+        path = (
+            mcp.settings.streamable_http_path
+            if args.transport == "streamable-http"
+            else mcp.settings.sse_path
+        )
+        base = _public_base_url(args.host, args.port)
+        logger.info("MCP endpoint: %s%s", base, path)
+        logger.info("Admin UI: %s/admin (open, no login)", base)
+    try:
+        mcp.run(transport=args.transport)
+    except KeyboardInterrupt:
+        logger.info("shutting down")
+        raise SystemExit(0) from None
+    except SystemExit:
+        raise
+    except BaseException as exc:
+        if type(exc).__name__ == "CancelledError":
+            logger.info("shutting down")
+            raise SystemExit(0) from None
+        raise
+
+
+if __name__ == "__main__":
+    main()

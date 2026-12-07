@@ -1,0 +1,75 @@
+# Example infra shells for db-mcp (hosts/databases only — no usernames/passwords).
+# Copy and edit, then:
+#   db-mcp-admin seed-infras --config path/to/your-copy.yaml
+# Or skip seeding and add infras in the Admin UI after `db-mcp init`.
+#
+# Init does NOT load this file automatically.
+
+infras:
+  # Direct MySQL (single database)
+  local-mysql:
+    engine: mysql
+    resolver: direct
+    environment: dev
+    role: read
+    auth: password
+    host: 127.0.0.1
+    database: app
+    port: 3306
+    display_name: Local MySQL (read)
+
+  local-mysql-write:
+    engine: mysql
+    resolver: direct
+    environment: dev
+    role: write
+    auth: password
+    host: 127.0.0.1
+    database: app
+    port: 3306
+    display_name: Local MySQL (write)
+
+  # Direct Postgres
+  local-postgres:
+    engine: postgres
+    resolver: direct
+    environment: dev
+    role: read
+    auth: password
+    host: 127.0.0.1
+    database: app
+    port: 5432
+    display_name: Local Postgres (read)
+
+  # Catalog resolver: look up per-tenant host/database from a registry table
+  tenants-mysql:
+    engine: mysql
+    resolver: catalog
+    environment: dev
+    role: read
+    auth: password
+    host: 127.0.0.1
+    database: tenant_registry
+    port: 3306
+    catalog:
+      table: tenants
+      id_column: id
+      name_column: name
+      server_column: db_host
+      database_column: db_name
+      port_column: db_port
+      deleted_column: is_deleted
+      forbid_columns: [username, password]
+      tenant_auth: same_as_catalog
+
+  # SQL Server with Windows auth (SSPI) — Windows + ODBC Driver required
+  local-sqlserver:
+    engine: sqlserver
+    resolver: direct
+    environment: dev
+    role: read
+    auth: windows
+    host: localhost
+    database: app
+    port: 1433
+    display_name: Local SQL Server (Windows auth)

@@ -1,0 +1,43 @@
+# Packaged copy of examples/infras.seed.example.yaml — see repo examples/ for docs.
+# Used when the package is installed without a checkout nearby.
+
+infras:
+  local-mysql:
+    engine: mysql
+    resolver: direct
+    environment: dev
+    role: read
+    auth: password
+    host: 127.0.0.1
+    database: app
+    port: 3306
+
+  local-postgres:
+    engine: postgres
+    resolver: direct
+    environment: dev
+    role: read
+    auth: password
+    host: 127.0.0.1
+    database: app
+    port: 5432
+
+  tenants-mysql:
+    engine: mysql
+    resolver: catalog
+    environment: dev
+    role: read
+    auth: password
+    host: 127.0.0.1
+    database: tenant_registry
+    port: 3306
+    catalog:
+      table: tenants
+      id_column: id
+      name_column: name
+      server_column: db_host
+      database_column: db_name
+      port_column: db_port
+      deleted_column: is_deleted
+      forbid_columns: [username, password]
+      tenant_auth: same_as_catalog

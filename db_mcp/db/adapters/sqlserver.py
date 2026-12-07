@@ -1,0 +1,69 @@
+from __future__ import annotations
+from typing import Any
+import pyodbc
+from db_mcp.db.adapters.base import AdapterResult, DatabaseAdapter
+from db_mcp.models import ResolvedConnection
+from db_mcp.db.serialize import rows_to_jsonable
+
+def _pick_driver() -> str:
+    drivers = [d for d in pyodbc.drivers() if 'SQL Server' in d]
+    for preferred in ('ODBC Driver 18 for SQL Server', 'ODBC Driver 17 for SQL Server', 'SQL Server'):
+        if preferred in drivers:
+            return preferred
+    if drivers:
+        return drivers[0]
+    raise RuntimeError('No SQL Server ODBC driver installed')
+
+class SQLServerAdapter(DatabaseAdapter):
+
+    def _connect(self, resolved: ResolvedConnection, *, timeout_ms: int) -> pyodbc.Connection:
+        drv = _pick_driver()
+        query_timeout_s = max(1, timeout_ms // 1000)
+        # Login should fail fast; statement timeout can be much longer (e.g. 30m).
+        login_timeout_s = min(60, query_timeout_s)
+        if resolved.auth == 'windows':
+            cs = f'DRIVER={{{drv}}};SERVER={resolved.host};DATABASE={resolved.database};Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate=yes;Connection Timeout={login_timeout_s};'
+        else:
+            cs = f'DRIVER={{{drv}}};SERVER={resolved.host};DATABASE={resolved.database};UID={resolved.user};PWD={resolved.password};Encrypt=yes;TrustServerCertificate=yes;Connection Timeout={login_timeout_s};'
+        conn = pyodbc.connect(cs, timeout=login_timeout_s)
+        conn.timeout = query_timeout_s
+        return conn
+
+    def ping(self, resolved: ResolvedConnection, *, timeout_ms: int) -> None:
+        conn = self._connect(resolved, timeout_ms=timeout_ms)
+        try:
+            cur = conn.cursor()
+            cur.execute('SELECT 1')
+            cur.fetchone()
+        finally:
+            conn.close()
+
+    def execute(self, resolved: ResolvedConnection, sql: str, *, timeout_ms: int, max_rows: int, params: list[Any] | tuple[Any, ...] | None=None) -> AdapterResult:
+        conn = self._connect(resolved, timeout_ms=timeout_ms)
+        try:
+            cur = conn.cursor()
+            if params:
+                cur.execute(sql, params)
+            else:
+                cur.execute(sql)
+            if cur.description is None:
+                affected = cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else None
+                conn.commit()
+                return AdapterResult(columns=[], rows=[], row_count=0, truncated=False, rows_affected=affected)
+            columns = [col[0] for col in cur.description]
+            raw_rows = []
+            for i, row in enumerate(cur.fetchall()):
+                if i >= max_rows + 1:
+                    break
+                raw_rows.append(tuple(row))
+            truncated = len(raw_rows) > max_rows
+            if truncated:
+                raw_rows = raw_rows[:max_rows]
+            rows = rows_to_jsonable(raw_rows)
+            conn.commit()
+            return AdapterResult(columns=columns, rows=rows, row_count=len(rows), truncated=truncated)
+        finally:
+            conn.close()
+
+    def fetch_all(self, resolved: ResolvedConnection, sql: str, *, timeout_ms: int, params: list[Any] | tuple[Any, ...] | None=None, max_rows: int=500) -> AdapterResult:
+        return self.execute(resolved, sql, timeout_ms=timeout_ms, max_rows=max_rows, params=params)
