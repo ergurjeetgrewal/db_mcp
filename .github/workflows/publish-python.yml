@@ -38,8 +38,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      # TestPyPI forbids replacing an uploaded filename. Stamp a unique local
-      # version per commit so repeated main-dev publishes actually update code.
+      # TestPyPI forbids replacing an uploaded filename. Stamp a unique public
+      # PEP 440 .devN per commit (no local + segment — Warehouse rejects those).
       - name: Stamp TestPyPI version
         if: >
           github.ref == 'refs/heads/main-dev' ||
@@ -54,7 +54,9 @@ jobs:
           if not match:
               raise SystemExit("version field not found in pyproject.toml")
           base = match.group(1).split(".dev")[0].split("+")[0]
-          version = f"{base}.dev0+g{os.environ['GITHUB_SHA'][:7]}"
+          # Numeric .devN from commit SHA — unique per commit, Warehouse-legal.
+          dev_n = int(os.environ["GITHUB_SHA"][:7], 16)
+          version = f"{base}.dev{dev_n}"
           path.write_text(
               re.sub(r'^version = "[^"]+"', f'version = "{version}"', text, count=1, flags=re.M),
               encoding="utf-8",
