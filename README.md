@@ -19,21 +19,11 @@ Requires **Python 3.11+**. The npm path still needs Python (it launches the PyPI
 
 ```bash
 npx -y multi-dbs-mcp init --ide cursor
+# or after pip/uv install:
+# multi-dbs-mcp init --ide cursor
 ```
 
-```json
-{
-  "mcpServers": {
-    "multi-dbs-mcp": {
-      "command": "npx",
-      "args": ["-y", "multi-dbs-mcp"],
-      "env": {
-        "DB_MCP_HOME": "C:\\Users\\YOU\\.db-mcp"
-      }
-    }
-  }
-}
-```
+`init` writes your IDE MCP config (`~/.cursor/mcp.json`, etc.) from whatever is installed — pip/uv console script, `python -m db_mcp`, or `npx -y multi-dbs-mcp`. Do not commit a project `.cursor/mcp.json`; registration is user-level.
 
 **Python-native:**
 
