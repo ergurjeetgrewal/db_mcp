@@ -131,3 +131,13 @@ LICENSE                 # MIT
 | Decrypt / missing key | `db-mcp-admin ensure-env` or `db-mcp init` |
 | Resolve / login failed | Admin → Infras → set username/password |
 | SQL Server Windows auth | Run the IDE as the domain user that can reach the server |
+
+---
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). PRs should target **`main-dev`**.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for private vulnerability reporting.
