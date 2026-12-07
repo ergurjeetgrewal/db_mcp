@@ -22,7 +22,7 @@ classifiers = [
   "Topic :: Database",
 ]
 dependencies = [
-  "mcp>=1.6.0,<2",
+  "mcp>=2.3.0,<3",
   "psycopg[binary]>=3.2",
   "PyMySQL>=1.2.4",
   "pyodbc>=5.0",

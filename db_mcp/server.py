@@ -9,7 +9,7 @@ import threading
 from typing import Any, Literal, cast
 
 from mcp.server.elicitation import AcceptedElicitation
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.mcpserver import Context, MCPServer
 from pydantic import BaseModel, Field
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
@@ -33,6 +33,8 @@ load_dotenv_auth()
 
 DEFAULT_HOST = os.environ.get("DB_MCP_HOST", "127.0.0.1")
 DEFAULT_PORT = int(os.environ.get("DB_MCP_PORT", "8000"))
+STREAMABLE_HTTP_PATH = "/mcp"
+SSE_PATH = "/sse"
 
 TransportName = Literal["stdio", "sse", "streamable-http"]
 
@@ -49,7 +51,7 @@ def _public_base_url(host: str, port: int) -> str:
     return f"http://{display_host}:{port}"
 
 
-mcp = FastMCP(
+mcp = MCPServer(
     "db-mcp",
     instructions=(
         "Database MCP. Multi-infra: list_infras, then resolve_connection, "
@@ -63,10 +65,7 @@ mcp = FastMCP(
         "Unknown CALL/EXEC denied unless allowlisted. Never ask for or print passwords. "
         "HTTP: open local mode — no OAuth/login required."
     ),
-    host=DEFAULT_HOST,
-    port=DEFAULT_PORT,
-    streamable_http_path="/mcp",
-    sse_path="/sse",
+    version=__version__,
 )
 _service: DatabaseService | None = None
 _auth_db: AuthDatabase | None = None
@@ -397,7 +396,11 @@ def _enable_control_plane() -> None:
 
 
 def _wire_http_apps() -> None:
-    """Mount open Admin UI + IP middleware on FastMCP HTTP apps (once)."""
+    """Mount open Admin UI + IP middleware on MCPServer HTTP apps (once).
+
+    mcp 2.x passes transport kwargs into streamable_http_app()/sse_app();
+    forward them so DNS-rebinding allowlists and paths stay correct.
+    """
     global _http_wired
     if _http_wired:
         return
@@ -410,16 +413,16 @@ def _wire_http_apps() -> None:
     async def root_redirect(_: Request) -> Response:
         return RedirectResponse("/admin", status_code=302)
 
-    def streamable_http_app():
-        app = original_http()
+    def streamable_http_app(**kwargs):
+        app = original_http(**kwargs)
         app.add_middleware(ClientIpMiddleware)
         for route in admin_app.routes:
             app.routes.append(route)
         app.routes.insert(0, Route("/", root_redirect, methods=["GET"]))
         return app
 
-    def sse_app(mount_path: str | None = None):
-        app = original_sse(mount_path)
+    def sse_app(**kwargs):
+        app = original_sse(**kwargs)
         app.add_middleware(ClientIpMiddleware)
         for route in admin_app.routes:
             app.routes.append(route)
@@ -487,8 +490,6 @@ def _start_admin_sidecar(host: str, preferred_port: int) -> int | None:
 def main(argv: list[str] | None = None) -> None:
     global _auth_db, _service
     args = _parse_args(argv)
-    mcp.settings.host = args.host
-    mcp.settings.port = args.port
     http_mode = args.transport in ("streamable-http", "sse")
     try:
         _enable_control_plane()
@@ -517,16 +518,27 @@ def main(argv: list[str] | None = None) -> None:
         logger.error("config error: %s", exc)
         raise SystemExit(f"db-mcp config error: {exc}") from exc
     if http_mode:
-        path = (
-            mcp.settings.streamable_http_path
-            if args.transport == "streamable-http"
-            else mcp.settings.sse_path
-        )
+        path = STREAMABLE_HTTP_PATH if args.transport == "streamable-http" else SSE_PATH
         base = _public_base_url(args.host, args.port)
         logger.info("MCP endpoint: %s%s", base, path)
         logger.info("Admin UI: %s/admin (open, no login)", base)
     try:
-        mcp.run(transport=args.transport)
+        if args.transport == "stdio":
+            mcp.run(transport="stdio")
+        elif args.transport == "streamable-http":
+            mcp.run(
+                transport="streamable-http",
+                host=args.host,
+                port=args.port,
+                streamable_http_path=STREAMABLE_HTTP_PATH,
+            )
+        else:
+            mcp.run(
+                transport="sse",
+                host=args.host,
+                port=args.port,
+                sse_path=SSE_PATH,
+            )
     except KeyboardInterrupt:
         logger.info("shutting down")
         raise SystemExit(0) from None
