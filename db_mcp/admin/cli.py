@@ -34,9 +34,17 @@ def _print_admin_url_block(
     port: str | int,
     admin_url_path: str | None = None,
     note: str | None = None,
+    persist: bool = False,
 ) -> None:
-    url = admin_ui_url(host, port)
-    persist_admin_url(host, port)
+    # Default: do not overwrite runtime discovery (admin.url from a live server).
+    if persist:
+        path = persist_admin_url(host, port, overwrite=True)
+        admin_url_path = admin_url_path or str(path)
+        url = admin_ui_url(host, port)
+    else:
+        info = read_admin_url()
+        url = info["url"] if info.get("url") else admin_ui_url(host, port)
+        admin_url_path = admin_url_path or info.get("path")
     print("")
     print("Admin UI")
     print(f"  {url}")
@@ -45,6 +53,7 @@ def _print_admin_url_block(
     if admin_url_path:
         print(f"  saved: {admin_url_path}")
     print("  later: multi-dbs-mcp-admin admin-url [--open]")
+    print("         npx -y multi-dbs-mcp admin-url [--open]")
     print("")
 
 

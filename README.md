@@ -79,8 +79,10 @@ What it does for you:
 Then **reload MCP** in the IDE (that starts Admin). Init prints the final Admin URL; later you can rediscover it anytime:
 
 ```bash
-multi-dbs-mcp-admin admin-url          # print URL + up/down
+multi-dbs-mcp-admin admin-url          # print URL + up/down (pip/uv install)
 multi-dbs-mcp-admin admin-url --open   # open in browser
+npx -y multi-dbs-mcp admin-url         # same via npx (no PATH scripts needed)
+npx -y multi-dbs-mcp admin-url --open
 ```
 
 The same URL is written to `<data-home>/admin.url`, and agents can call the `get_admin_url` MCP tool.

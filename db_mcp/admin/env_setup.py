@@ -13,11 +13,29 @@ from db_mcp.auth.crypto import generate_creds_key
 from db_mcp.paths import data_home, ensure_data_home
 
 
+def _decode_env_scalar(raw: str) -> str:
+    """Strip whitespace and one layer of matching quotes from a .env value."""
+    value = (raw or "").strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1].strip()
+    return value
+
+
 def display_bind_host(host: str) -> str:
     """Host suitable for a browser URL (map wildcard binds to loopback)."""
-    value = (host or "127.0.0.1").strip() or "127.0.0.1"
+    value = _decode_env_scalar(host) or "127.0.0.1"
     if value in ("0.0.0.0", "::", "[::]"):
         return "127.0.0.1"
+    if value.startswith("[") and value.endswith("]") and len(value) > 2:
+        return value[1:-1]
+    return value
+
+
+def url_authority_host(host: str) -> str:
+    """Host for URL authority; bracket IPv6 literals without double-bracketing."""
+    value = display_bind_host(host)
+    if ":" in value:
+        return f"[{value}]"
     return value
 
 
@@ -26,10 +44,10 @@ def admin_ui_url(host: str | None = None, port: int | str | None = None) -> str:
     raw_host = host if host is not None else os.environ.get("DB_MCP_HOST", "127.0.0.1")
     raw_port = port if port is not None else os.environ.get("DB_MCP_PORT", "8000")
     try:
-        port_i = int(str(raw_port).strip() or "8000")
+        port_i = int(_decode_env_scalar(str(raw_port)) or "8000")
     except ValueError:
         port_i = 8000
-    return f"http://{display_bind_host(str(raw_host))}:{port_i}/admin"
+    return f"http://{url_authority_host(str(raw_host))}:{port_i}/admin"
 
 
 def persist_admin_url(
@@ -37,11 +55,19 @@ def persist_admin_url(
     port: int | str,
     *,
     project_root: Path | None = None,
+    overwrite: bool = True,
 ) -> Path:
-    """Write the final Admin URL to `<data-home>/admin.url` for easy discovery."""
+    """
+    Write the final Admin URL to `<data-home>/admin.url`.
+
+    When overwrite=False, leave an existing file alone (runtime discovery from a
+    live MCP/HTTP process should not be replaced by ensure-env defaults).
+    """
     root = Path(project_root) if project_root else ensure_data_home()
     root.mkdir(parents=True, exist_ok=True)
     path = root / "admin.url"
+    if path.is_file() and not overwrite:
+        return path
     path.write_text(admin_ui_url(host, port) + "\n", encoding="utf-8")
     return path
 
@@ -80,16 +106,18 @@ def read_admin_url(*, project_root: Path | None = None) -> dict[str, str]:
         host_m = re.search(r"(?m)^\s*DB_MCP_HOST\s*=\s*(.*)$", env_text)
         port_m = re.search(r"(?m)^\s*DB_MCP_PORT\s*=\s*(.*)$", env_text)
         if host_m:
-            host = host_m.group(1).strip().strip('"').strip("'") or host
+            host = _decode_env_scalar(host_m.group(1)) or host
         if port_m:
-            port = port_m.group(1).strip().strip('"').strip("'") or port
+            port = _decode_env_scalar(port_m.group(1)) or port
         source = ".env"
 
+    host = display_bind_host(host)
+    port = _decode_env_scalar(str(port)) or "8000"
     url = admin_ui_url(host, port)
     return {
         "url": url,
-        "host": display_bind_host(host),
-        "port": str(port),
+        "host": host,
+        "port": port,
         "source": source,
         "reachable": str(admin_url_reachable(url)).lower(),
         "path": str(url_path if url_path.is_file() else env_path),
@@ -248,16 +276,16 @@ def ensure_env_file(
         hm = host_re.match(line)
         if hm:
             found_host = True
-            current = hm.group(2).strip()
+            current = _decode_env_scalar(hm.group(2))
             host_value = current or "127.0.0.1"
-            out.append(line if current else f"{hm.group(1)}127.0.0.1")
+            out.append(line if hm.group(2).strip() else f"{hm.group(1)}127.0.0.1")
             continue
         pm = port_re.match(line)
         if pm:
             found_port = True
-            current = pm.group(2).strip()
+            current = _decode_env_scalar(pm.group(2))
             port_value = current or "8000"
-            out.append(line if current else f"{pm.group(1)}8000")
+            out.append(line if pm.group(2).strip() else f"{pm.group(1)}8000")
             continue
         out.append(line)
 
@@ -273,9 +301,17 @@ def ensure_env_file(
         out.append("DB_MCP_PORT=8000")
         port_value = "8000"
 
-    if allocate_port or preferred_port is not None:
+    # Keep bind host as configured (0.0.0.0 / ::); URL helpers map for browsers.
+    port_value = _decode_env_scalar(port_value) or "8000"
+    # Init / explicit --port owns discovery metadata; plain ensure-env must not
+    # clobber a runtime admin.url written by a live MCP/HTTP process.
+    overwrite_admin_url = bool(allocate_port or preferred_port is not None)
+
+    if overwrite_admin_url:
         try:
-            preferred = int(preferred_port if preferred_port is not None else port_value)
+            preferred = int(
+                preferred_port if preferred_port is not None else port_value
+            )
         except ValueError:
             preferred = 8000
         free_port = allocate_listen_port(host_value, preferred)
@@ -300,16 +336,29 @@ def ensure_env_file(
         new_text += "\n"
     env_path.write_text(new_text, encoding="utf-8")
 
-    url_path = persist_admin_url(host_value, port_value, project_root=root)
+    url_path = persist_admin_url(
+        host_value,
+        port_value,
+        project_root=root,
+        overwrite=overwrite_admin_url,
+    )
+    display_host = display_bind_host(host_value)
+    display_port = port_value
+    if not overwrite_admin_url and url_path.is_file():
+        saved = read_admin_url(project_root=root)
+        # Prefer the preserved runtime URL for CLI display when present.
+        if saved.get("source") == "admin.url":
+            display_host = saved["host"]
+            display_port = saved["port"]
 
     return {
         "path": str(env_path),
         "created": str(created).lower(),
         "key_generated": str(key_generated).lower(),
-        "host": host_value,
-        "port": port_value,
+        "host": display_host,
+        "port": display_port,
         "port_reallocated": str(port_allocated).lower(),
         "data_home": str(root),
-        "admin_url": admin_ui_url(host_value, port_value),
+        "admin_url": admin_ui_url(display_host, display_port),
         "admin_url_path": str(url_path),
     }
