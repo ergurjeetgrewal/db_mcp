@@ -33,5 +33,9 @@ Thumbs.db
 # Local MCP / agent noise
 *.log
 
+# npm pack artifacts
+*.tgz
+npm/*.tgz
+
 # Local planning / notes (not committed)
 docs/

@@ -52,7 +52,7 @@ def _public_base_url(host: str, port: int) -> str:
 
 
 mcp = MCPServer(
-    "db-mcp",
+    "multi-db-mcp",
     instructions=(
         "Database MCP. Multi-infra: list_infras, then resolve_connection, "
         "then execute_sql on connection_ref for reads. "
@@ -360,8 +360,8 @@ def search_audit(
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="db-mcp",
-        description="Database MCP (open local mode + /admin UI).",
+        prog="multi-db-mcp",
+        description="Multi-database MCP (open local mode + /admin UI).",
     )
     parser.add_argument(
         "--transport",
@@ -480,7 +480,7 @@ def _start_admin_sidecar(host: str, preferred_port: int) -> int | None:
                 exc,
             )
 
-    thread = threading.Thread(target=_run, name="db-mcp-admin-sidecar", daemon=True)
+    thread = threading.Thread(target=_run, name="multi-db-mcp-admin-sidecar", daemon=True)
     thread.start()
     _admin_sidecar_started = True
     logger.info("Admin UI: http://%s:%s/admin (sidecar, open, no login)", host, port)
@@ -495,7 +495,7 @@ def main(argv: list[str] | None = None) -> None:
         _enable_control_plane()
     except Exception as exc:
         logger.error("control plane setup failed: %s", exc)
-        raise SystemExit(f"db-mcp control plane error: {exc}") from exc
+        raise SystemExit(f"multi-db-mcp control plane error: {exc}") from exc
 
     if http_mode:
         _wire_http_apps()
@@ -504,7 +504,7 @@ def main(argv: list[str] | None = None) -> None:
         _start_admin_sidecar(args.host, args.port)
 
     logger.info(
-        "starting db-mcp version=%s transport=%s host=%s port=%s auth=off sqlite=%s",
+        "starting multi-db-mcp version=%s transport=%s host=%s port=%s auth=off sqlite=%s",
         __version__,
         args.transport,
         args.host,
@@ -516,7 +516,7 @@ def main(argv: list[str] | None = None) -> None:
         logger.info("loaded %s infra(s): %s", len(svc.infras), ", ".join(sorted(svc.infras)))
     except ConfigError as exc:
         logger.error("config error: %s", exc)
-        raise SystemExit(f"db-mcp config error: {exc}") from exc
+        raise SystemExit(f"multi-db-mcp config error: {exc}") from exc
     if http_mode:
         path = STREAMABLE_HTTP_PATH if args.transport == "streamable-http" else SSE_PATH
         base = _public_base_url(args.host, args.port)

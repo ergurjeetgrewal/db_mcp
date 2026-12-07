@@ -1,4 +1,4 @@
-"""Register db-mcp in user-level MCP configs for Cursor, Claude Desktop, and VS Code."""
+"""Register multi-db-mcp in user-level MCP configs for Cursor, Claude Desktop, and VS Code."""
 
 from __future__ import annotations
 
@@ -14,11 +14,14 @@ from db_mcp.paths import data_home
 IdeName = Literal["cursor", "claude", "vscode"]
 SUPPORTED_IDES: tuple[IdeName, ...] = ("cursor", "claude", "vscode")
 
+DEFAULT_SERVER_NAME = "multi-db-mcp"
+
 LEGACY_SERVER_NAMES = (
     "orion-db",
     "orion_db_connect",
     "orion-db-mcp",
     "db-mcp-legacy",
+    "db-mcp",
 )
 
 
@@ -39,9 +42,10 @@ def resolve_python_command(project_root: Path | None = None) -> tuple[str, list[
     if nix.is_file():
         return str(nix), ["-m", "db_mcp"]
 
-    on_path = shutil.which("db-mcp")
-    if on_path:
-        return on_path, []
+    for cli_name in ("multi-db-mcp", "db-mcp"):
+        on_path = shutil.which(cli_name)
+        if on_path:
+            return on_path, []
 
     return sys.executable, ["-m", "db_mcp"]
 
@@ -203,17 +207,24 @@ def register_ide_mcp(
     ide: IdeName,
     *,
     project_root: Path | None = None,
-    server_name: str = "db-mcp",
+    server_name: str = DEFAULT_SERVER_NAME,
+    remove_legacy_names: tuple[str, ...] = LEGACY_SERVER_NAMES,
 ) -> dict[str, str]:
     root = (project_root or _project_root_hint()).resolve()
     path = ide_config_path(ide)
     if ide == "vscode":
         result = _upsert_vscode_servers(
-            path, server_name=server_name, entry=build_vscode_entry(project_root=root)
+            path,
+            server_name=server_name,
+            entry=build_vscode_entry(project_root=root),
+            remove_legacy=remove_legacy_names,
         )
     else:
         result = _upsert_mcp_servers(
-            path, server_name=server_name, entry=build_mcp_entry(project_root=root)
+            path,
+            server_name=server_name,
+            entry=build_mcp_entry(project_root=root),
+            remove_legacy=remove_legacy_names,
         )
     result["ide"] = ide
     return result
@@ -223,11 +234,17 @@ def register_ides(
     ides: list[IdeName] | tuple[IdeName, ...] | None = None,
     *,
     project_root: Path | None = None,
-    server_name: str = "db-mcp",
+    server_name: str = DEFAULT_SERVER_NAME,
+    remove_legacy_names: tuple[str, ...] = LEGACY_SERVER_NAMES,
 ) -> list[dict[str, str]]:
     targets = list(ides) if ides else list(SUPPORTED_IDES)
     return [
-        register_ide_mcp(ide, project_root=project_root, server_name=server_name)
+        register_ide_mcp(
+            ide,
+            project_root=project_root,
+            server_name=server_name,
+            remove_legacy_names=remove_legacy_names,
+        )
         for ide in targets
     ]
 
@@ -240,8 +257,12 @@ def user_mcp_path() -> Path:
 def register_user_mcp(
     *,
     project_root: Path | None = None,
-    server_name: str = "db-mcp",
+    server_name: str = DEFAULT_SERVER_NAME,
     remove_legacy_names: tuple[str, ...] = LEGACY_SERVER_NAMES,
 ) -> dict[str, str]:
-    _ = remove_legacy_names
-    return register_ide_mcp("cursor", project_root=project_root, server_name=server_name)
+    return register_ide_mcp(
+        "cursor",
+        project_root=project_root,
+        server_name=server_name,
+        remove_legacy_names=remove_legacy_names,
+    )
