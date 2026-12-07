@@ -1,0 +1,121 @@
+# Publish multi-db-mcp npm shim: dist-tag next (main-dev) or latest (main / v* tags).
+# Prefer OIDC Trusted Publishing (no NPM_TOKEN). Fallback: environment secret NPM_TOKEN for bootstrap only.
+name: Publish npm
+
+on:
+  push:
+    branches: [main-dev, main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Registry target
+        required: true
+        type: choice
+        options:
+          - npm-staging
+          - npm
+      dry_run:
+        description: Pack only (skip publish)
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-npm-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: npm
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+
+      - name: npm pack dry-run
+        run: npm pack --dry-run
+
+      - name: Upload npm package directory
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: npm/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-staging:
+    needs: pack
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main-dev') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'npm-staging' && inputs.dry_run == false)
+    runs-on: ubuntu-latest
+    environment: npm-staging
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: npm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+
+      - name: Publish with dist-tag next
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "Using NPM_TOKEN bootstrap secret (remove after Trusted Publisher works)."
+          else
+            echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
+            unset NODE_AUTH_TOKEN
+          fi
+          npm publish --access public --tag next --provenance
+
+  publish-latest:
+    needs: pack
+    if: >
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'npm' && inputs.dry_run == false)
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: npm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+
+      - name: Publish with dist-tag latest
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "Using NPM_TOKEN bootstrap secret (remove after Trusted Publisher works)."
+          else
+            echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
+            unset NODE_AUTH_TOKEN
+          fi
+          npm publish --access public --provenance
