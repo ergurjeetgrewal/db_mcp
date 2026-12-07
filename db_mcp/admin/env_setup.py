@@ -2,12 +2,121 @@
 
 from __future__ import annotations
 
+import os
 import re
 import socket
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from db_mcp.auth.crypto import generate_creds_key
 from db_mcp.paths import data_home, ensure_data_home
+
+
+def display_bind_host(host: str) -> str:
+    """Host suitable for a browser URL (map wildcard binds to loopback)."""
+    value = (host or "127.0.0.1").strip() or "127.0.0.1"
+    if value in ("0.0.0.0", "::", "[::]"):
+        return "127.0.0.1"
+    return value
+
+
+def admin_ui_url(host: str | None = None, port: int | str | None = None) -> str:
+    """Final Admin UI URL from host/port (env defaults when omitted)."""
+    raw_host = host if host is not None else os.environ.get("DB_MCP_HOST", "127.0.0.1")
+    raw_port = port if port is not None else os.environ.get("DB_MCP_PORT", "8000")
+    try:
+        port_i = int(str(raw_port).strip() or "8000")
+    except ValueError:
+        port_i = 8000
+    return f"http://{display_bind_host(str(raw_host))}:{port_i}/admin"
+
+
+def persist_admin_url(
+    host: str,
+    port: int | str,
+    *,
+    project_root: Path | None = None,
+) -> Path:
+    """Write the final Admin URL to `<data-home>/admin.url` for easy discovery."""
+    root = Path(project_root) if project_root else ensure_data_home()
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / "admin.url"
+    path.write_text(admin_ui_url(host, port) + "\n", encoding="utf-8")
+    return path
+
+
+def read_admin_url(*, project_root: Path | None = None) -> dict[str, str]:
+    """
+    Resolve Admin URL from admin.url file, else .env / process env.
+
+    Returns keys: url, host, port, source, reachable ("true"/"false").
+    """
+    root = Path(project_root) if project_root else data_home()
+    url_path = root / "admin.url"
+    env_path = root / ".env"
+    host = os.environ.get("DB_MCP_HOST", "127.0.0.1")
+    port = os.environ.get("DB_MCP_PORT", "8000")
+    source = "env"
+
+    if url_path.is_file():
+        raw = url_path.read_text(encoding="utf-8").strip()
+        if raw:
+            # Prefer live file, but still parse host/port from .env when present.
+            source = "admin.url"
+            url = raw
+            host, port = _host_port_from_url(url, host, port)
+            return {
+                "url": url,
+                "host": host,
+                "port": str(port),
+                "source": source,
+                "reachable": str(admin_url_reachable(url)).lower(),
+                "path": str(url_path),
+            }
+
+    if env_path.is_file():
+        env_text = env_path.read_text(encoding="utf-8")
+        host_m = re.search(r"(?m)^\s*DB_MCP_HOST\s*=\s*(.*)$", env_text)
+        port_m = re.search(r"(?m)^\s*DB_MCP_PORT\s*=\s*(.*)$", env_text)
+        if host_m:
+            host = host_m.group(1).strip().strip('"').strip("'") or host
+        if port_m:
+            port = port_m.group(1).strip().strip('"').strip("'") or port
+        source = ".env"
+
+    url = admin_ui_url(host, port)
+    return {
+        "url": url,
+        "host": display_bind_host(host),
+        "port": str(port),
+        "source": source,
+        "reachable": str(admin_url_reachable(url)).lower(),
+        "path": str(url_path if url_path.is_file() else env_path),
+    }
+
+
+def _host_port_from_url(url: str, fallback_host: str, fallback_port: str) -> tuple[str, str]:
+    try:
+        from urllib.parse import urlparse
+
+        parsed = urlparse(url)
+        host = parsed.hostname or fallback_host
+        port = str(parsed.port or fallback_port)
+        return host, port
+    except Exception:
+        return fallback_host, fallback_port
+
+
+def admin_url_reachable(url: str, *, timeout_s: float = 0.6) -> bool:
+    """True when Admin responds (any HTTP status from the local server)."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout_s) as resp:
+            return 200 <= getattr(resp, "status", 200) < 500
+    except urllib.error.HTTPError as exc:
+        return 200 <= exc.code < 500
+    except Exception:
+        return False
 
 
 def upsert_env_value(
@@ -191,6 +300,8 @@ def ensure_env_file(
         new_text += "\n"
     env_path.write_text(new_text, encoding="utf-8")
 
+    url_path = persist_admin_url(host_value, port_value, project_root=root)
+
     return {
         "path": str(env_path),
         "created": str(created).lower(),
@@ -199,4 +310,6 @@ def ensure_env_file(
         "port": port_value,
         "port_reallocated": str(port_allocated).lower(),
         "data_home": str(root),
+        "admin_url": admin_ui_url(host_value, port_value),
+        "admin_url_path": str(url_path),
     }

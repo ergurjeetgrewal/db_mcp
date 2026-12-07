@@ -3,11 +3,17 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import webbrowser
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-from db_mcp.admin.env_setup import ensure_env_file
+from db_mcp.admin.env_setup import (
+    admin_ui_url,
+    ensure_env_file,
+    persist_admin_url,
+    read_admin_url,
+)
 from db_mcp.admin.ide_mcp import (
     SUPPORTED_IDES,
     IdeName,
@@ -20,6 +26,26 @@ from db_mcp.auth.crypto import generate_creds_key
 from db_mcp.auth.db import AuthDatabase
 from db_mcp.auth.settings import load_auth_settings, load_dotenv_auth
 from db_mcp.paths import data_home, ensure_data_home, example_seed_path
+
+
+def _print_admin_url_block(
+    *,
+    host: str,
+    port: str | int,
+    admin_url_path: str | None = None,
+    note: str | None = None,
+) -> None:
+    url = admin_ui_url(host, port)
+    persist_admin_url(host, port)
+    print("")
+    print("Admin UI")
+    print(f"  {url}")
+    if note:
+        print(f"  {note}")
+    if admin_url_path:
+        print(f"  saved: {admin_url_path}")
+    print("  later: multi-dbs-mcp-admin admin-url [--open]")
+    print("")
 
 
 def _parse_ides(raw: str) -> list[IdeName]:
@@ -87,11 +113,14 @@ def _run_init(*, ide: str, seed: Path | None, preferred_port: int | None) -> int
 
     port = status["port"]
     host = status["host"]
-    print(
-        f"OK: init complete\n"
-        f"    1) Reload MCP / restart the IDE agent panel\n"
-        f"    2) Open Admin: http://{host}:{port}/admin\n"
-        f"    3) Add your database credentials under Infras"
+    print("OK: init complete")
+    print("    1) Reload MCP / restart the IDE agent panel (starts Admin)")
+    print("    2) Open the Admin URL below and add credentials under Infras")
+    _print_admin_url_block(
+        host=host,
+        port=port,
+        admin_url_path=status.get("admin_url_path"),
+        note="Admin is served by the MCP process after reload (not during init).",
     )
     return 0
 
@@ -139,6 +168,15 @@ def main(argv: list[str] | None = None) -> int:
         "ensure-env",
         help="Create .env if missing; generate DB_MCP_CREDS_KEY when blank (never overwrite)",
     )
+    url_p = sub.add_parser(
+        "admin-url",
+        help="Print the final Admin UI URL (from admin.url / .env) and whether it is up",
+    )
+    url_p.add_argument(
+        "--open",
+        action="store_true",
+        help="Open the Admin URL in your default browser",
+    )
     reg = sub.add_parser(
         "register-mcp",
         help="Upsert multi-dbs-mcp into an IDE user MCP config",
@@ -181,7 +219,30 @@ def main(argv: list[str] | None = None) -> int:
                 f"created={status['created']} key_generated={status['key_generated']} "
                 f"port={status['port']}"
             )
+            _print_admin_url_block(
+                host=status["host"],
+                port=status["port"],
+                admin_url_path=status.get("admin_url_path"),
+            )
             return 0
+        if args.cmd == "admin-url":
+            info = read_admin_url(project_root=data_home())
+            up = info["reachable"] == "true"
+            print(info["url"])
+            print(
+                f"status={'up' if up else 'down'} "
+                f"source={info['source']} port={info['port']}"
+            )
+            if not up:
+                print(
+                    "hint: reload MCP in your IDE so the Admin sidecar starts, "
+                    "then re-run admin-url",
+                    file=sys.stderr,
+                )
+            if args.open:
+                webbrowser.open(info["url"])
+                print("opened in browser")
+            return 0 if up else 2
         if args.cmd == "register-mcp":
             home = data_home()
             results = register_ides(_parse_ides(args.ide), project_root=home)
@@ -190,11 +251,15 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"    server={mcp['server']} command={mcp['command']}")
                 if mcp.get("removed_legacy"):
                     print(f"    removed legacy: {mcp['removed_legacy']}")
+            info = read_admin_url(project_root=home)
+            _print_admin_url_block(host=info["host"], port=info["port"])
             return 0
         if args.cmd == "register-cursor-mcp":
             mcp = register_ide_mcp("cursor", project_root=data_home())
             print(f"OK: wrote {mcp['path']}")
             print(f"    server={mcp['server']} command={mcp['command']}")
+            info = read_admin_url()
+            _print_admin_url_block(host=info["host"], port=info["port"])
             return 0
         if args.cmd == "gen-creds-key":
             print(generate_creds_key())
