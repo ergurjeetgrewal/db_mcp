@@ -75,7 +75,7 @@ def _run_init(*, ide: str, seed: Path | None, preferred_port: int | None) -> int
     else:
         print(
             "OK: no infras seeded (add them in Admin UI, or: "
-            f"multi-db-mcp-admin seed-infras --config {example_seed_path()})"
+            f"multi-dbs-mcp-admin seed-infras --config {example_seed_path()})"
         )
 
     ides = _parse_ides(ide)
@@ -98,15 +98,15 @@ def _run_init(*, ide: str, seed: Path | None, preferred_port: int | None) -> int
 
 def _run_bootstrap() -> int:
     """Deprecated alias for `init --ide cursor` (kept for older docs/scripts)."""
-    print("NOTE: `bootstrap` is deprecated; use `multi-db-mcp init --ide cursor`")
+    print("NOTE: `bootstrap` is deprecated; use `multi-dbs-mcp init --ide cursor`")
     return _run_init(ide="cursor", seed=None, preferred_port=None)
 
 
 def main(argv: list[str] | None = None) -> int:
     load_dotenv_auth()
     parser = argparse.ArgumentParser(
-        prog="multi-db-mcp-admin",
-        description="multi-db-mcp admin: local control plane, encrypted credentials, IDE MCP install",
+        prog="multi-dbs-mcp-admin",
+        description="multi-dbs-mcp admin: local control plane, encrypted credentials, IDE MCP install",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -141,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     reg = sub.add_parser(
         "register-mcp",
-        help="Upsert multi-db-mcp into an IDE user MCP config",
+        help="Upsert multi-dbs-mcp into an IDE user MCP config",
     )
     reg.add_argument(
         "--ide",

@@ -91,9 +91,9 @@ def shell(title: str, body: str, *, email: str = "user", active: str, prefix: st
     )
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>{escape(title)} — multi-db-mcp</title><style>{CSS}</style></head>
+<title>{escape(title)} — multi-dbs-mcp</title><style>{CSS}</style></head>
 <body><div class="shell">
-  <aside class="rail"><div class="brand">multi-db-mcp</div><nav>{nav}</nav></aside>
+  <aside class="rail"><div class="brand">multi-dbs-mcp</div><nav>{nav}</nav></aside>
   <div>
     <div class="top"><div>{escape(title)}</div><div class="who">{escape(email or "user")}</div></div>
     <div class="content">{body}</div>

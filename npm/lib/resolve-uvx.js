@@ -150,7 +150,7 @@ function resolveUvx() {
   }
 
   process.stderr.write(
-    "[multi-db-mcp] uv/uvx not found; attempting official Astral install…\n"
+    "[multi-dbs-mcp] uv/uvx not found; attempting official Astral install…\n"
   );
   const installed = installUv();
   if (!installed.ok) {
@@ -159,7 +159,7 @@ function resolveUvx() {
       error:
         `Could not install uv (${installed.reason || "unknown"}). ` +
         "Install manually: https://docs.astral.sh/uv/getting-started/installation/ " +
-        "or set DB_MCP_NO_AUTO_INSTALL=1 and provide Python with `pip install multi-db-mcp`.",
+        "or set DB_MCP_NO_AUTO_INSTALL=1 and provide Python with `pip install multi-dbs-mcp`.",
     };
   }
 

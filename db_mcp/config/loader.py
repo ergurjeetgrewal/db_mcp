@@ -136,7 +136,7 @@ def _load_infras_from_env_yaml(raw: dict[str, Any], global_defaults: dict[str, A
     infras_raw = raw.get("infras")
     if not infras_raw:
         raise ConfigError(
-            "Config has no infras: block. Use Admin UI / `multi-db-mcp-admin seed-infras` "
+            "Config has no infras: block. Use Admin UI / `multi-dbs-mcp-admin seed-infras` "
             "or set DB_MCP_INFRA_SOURCE=db."
         )
     out: dict[str, Infra] = {}
