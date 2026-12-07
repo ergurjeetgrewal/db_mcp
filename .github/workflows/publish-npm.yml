@@ -54,11 +54,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Staging npm (@next) is deferred: the launcher pins multi-dbs-mcp==<npm version>
+  # from PyPI, while main-dev only publishes Python to TestPyPI. Re-enable once
+  # staging versions are coordinated (or the launcher resolves TestPyPI for @next).
   publish-staging:
     needs: pack
     if: >
-      (github.event_name == 'push' && github.ref == 'refs/heads/main-dev') ||
-      (github.event_name == 'workflow_dispatch' && inputs.target == 'npm-staging' && inputs.dry_run == false)
+      github.event_name == 'workflow_dispatch' &&
+      inputs.target == 'npm-staging' &&
+      inputs.dry_run == false
     runs-on: ubuntu-latest
     environment: npm-staging
     permissions:
@@ -108,7 +112,7 @@ jobs:
           node-version: "24"
           registry-url: https://registry.npmjs.org
 
-      - name: Publish with dist-tag latest
+      - name: Publish or promote latest
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
@@ -118,4 +122,12 @@ jobs:
             echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
             unset NODE_AUTH_TOKEN
           fi
-          npm publish --access public --provenance
+          NAME="$(node -p "require('./package.json').name")"
+          VERSION="$(node -p "require('./package.json').version")"
+          if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
+            echo "Version ${VERSION} already on npm; promoting dist-tag latest."
+            npm dist-tag add "${NAME}@${VERSION}" latest
+          else
+            echo "Version ${VERSION} is new; publishing with latest."
+            npm publish --access public --provenance
+          fi

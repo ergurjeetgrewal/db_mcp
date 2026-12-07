@@ -5,6 +5,8 @@ Local **Database MCP** for AI agents: resolve a connection across MySQL / Postgr
 No Docker. No cloud account. Your machines, your databases.
 
 > **Naming note:** The published distribution is **`multi-dbs-mcp`** (PyPI + npm). The Python import package remains **`db_mcp`** (`python -m db_mcp`). Env vars and the default data home stay `DB_MCP_*` / `~/.db-mcp` for compatibility.
+>
+> If you previously installed a local/pre-release build named `multi-db-mcp`, uninstall it first (`pip uninstall multi-db-mcp` / remove the old npm global) before installing `multi-dbs-mcp` in the same environment — both ship the `db_mcp` import package.
 
 ---
 

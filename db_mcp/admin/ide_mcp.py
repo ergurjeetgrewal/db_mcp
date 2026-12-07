@@ -22,6 +22,7 @@ LEGACY_SERVER_NAMES = (
     "orion-db-mcp",
     "db-mcp-legacy",
     "db-mcp",
+    "multi-db-mcp",  # renamed distribution → multi-dbs-mcp
 )
 
 

@@ -8,6 +8,8 @@ Node does **not** replace Python: this package finds or installs [`uv`](https://
 uvx multi-dbs-mcp==<same version as this npm package>
 ```
 
+That pin is resolved from **PyPI**. npm dist-tag `next` is not published from `main-dev` yet (TestPyPI-only Python staging); use `latest` / a release version until staging channels are coordinated.
+
 ## Quick start (Cursor / MCP)
 
 ```bash
