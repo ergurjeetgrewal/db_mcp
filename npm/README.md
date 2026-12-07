@@ -1,0 +1,54 @@
+# multi-db-mcp
+
+Thin **npx** launcher for the [multi-db-mcp](https://pypi.org/project/multi-db-mcp/) Python MCP server.
+
+Node does **not** replace Python: this package finds or installs [`uv`](https://docs.astral.sh/uv/), then runs:
+
+```text
+uvx multi-db-mcp==<same version as this npm package>
+```
+
+## Quick start (Cursor / MCP)
+
+```bash
+npx -y multi-db-mcp init --ide cursor
+```
+
+```json
+{
+  "mcpServers": {
+    "multi-db-mcp": {
+      "command": "npx",
+      "args": ["-y", "multi-db-mcp"],
+      "env": {
+        "DB_MCP_HOME": "C:\\Users\\YOU\\.db-mcp"
+      }
+    }
+  }
+}
+```
+
+## Requirements
+
+- Node.js 18+
+- Python 3.11+ (pulled via `uvx` / PyPI)
+- SQL Server: ODBC Driver 17/18 when needed
+
+## Windows notes
+
+- Prefer `command: "npx"` in MCP config (clients resolve `npx.cmd`).
+- First run may install `uv` under `%USERPROFILE%\.local\bin` — ensure that directory is on `PATH`, or open a new terminal after install.
+- Set `DB_MCP_NO_AUTO_INSTALL=1` to disable automatic `uv` install.
+
+## Overrides
+
+| Env | Meaning |
+|-----|---------|
+| `DB_MCP_CMD` | JSON array command override, e.g. `["python","-m","db_mcp"]` |
+| `DB_MCP_PYTHON_PACKAGE` | Alternate uvx spec (default `multi-db-mcp==<npm version>`) |
+| `DB_MCP_NO_AUTO_INSTALL` | `1` = do not auto-install uv |
+
+## Source
+
+GitHub: [ergurjeetgrewal/db_mcp](https://github.com/ergurjeetgrewal/db_mcp)  
+Python import package name remains `db_mcp`; only the distribution name is `multi-db-mcp`.

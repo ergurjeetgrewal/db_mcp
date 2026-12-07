@@ -39,7 +39,7 @@ def create_admin_app(*, prefix: str = ADMIN_PREFIX) -> Starlette:
         )
 
     async def health(_: Request) -> Response:
-        return HTMLResponse('{"ok":true,"service":"db-mcp-admin"}', media_type="application/json")
+        return HTMLResponse('{"ok":true,"service":"multi-db-mcp-admin"}', media_type="application/json")
 
     async def dashboard(request: Request) -> Response:
         infras = store.list_rows()
@@ -529,7 +529,7 @@ def main() -> None:
         AuthDatabase(settings).migrate_control_db()
     except Exception as exc:
         logger.error("control DB migrate failed: %s", exc)
-        raise SystemExit(f"db-mcp-admin migrate error: {exc}") from exc
+        raise SystemExit(f"multi-db-mcp-admin migrate error: {exc}") from exc
     app = create_admin_app()
     host = os.environ.get("DB_MCP_HOST", "127.0.0.1")
     port = int(os.environ.get("DB_MCP_PORT", "8000"))
