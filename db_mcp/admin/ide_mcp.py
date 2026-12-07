@@ -146,8 +146,11 @@ def _looks_like_checkout_root(root: Path) -> bool:
         data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         return False
-    name = data.get("project", {}).get("name")
-    return name in {"multi-dbs-mcp", "db-mcp"}
+    project = data.get("project")
+    if not isinstance(project, dict):
+        return False
+    name = project.get("name")
+    return isinstance(name, str) and name in {"multi-dbs-mcp", "db-mcp"}
 
 
 def build_mcp_entry(
