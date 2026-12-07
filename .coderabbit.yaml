@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Auto-review PRs targeting main-dev in addition to the default branch (main).
+# Default branch is always included; base_branches adds non-default targets.
+reviews:
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "^main-dev$"
