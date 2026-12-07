@@ -62,16 +62,21 @@ function isExecutable(filePath) {
  * @param {"uv"|"uvx"} kind
  * @returns {string|null}
  */
+function isBatchShim(filePath) {
+  return /\.(cmd|bat)$/i.test(filePath);
+}
+
 function findUvBinary(kind) {
+  // Prefer native executables for shell-free spawn (Node rejects .cmd/.bat with shell:false).
   const preferredNames = isWin
     ? kind === "uvx"
-      ? ["uvx.cmd", "uvx.exe", "uvx"]
-      : ["uv.cmd", "uv.exe", "uv"]
+      ? ["uvx.exe", "uvx"]
+      : ["uv.exe", "uv"]
     : [kind];
 
   for (const name of preferredNames) {
     const hit = which(name);
-    if (hit && isExecutable(hit)) return hit;
+    if (hit && isExecutable(hit) && !(kind === "uvx" && isBatchShim(hit))) return hit;
   }
 
   for (const candidate of candidateUvPaths()) {
@@ -80,6 +85,7 @@ function findUvBinary(kind) {
     if (kind === "uv" && !(base === "uv" || base.startsWith("uv.") || base === "uv.exe")) {
       continue;
     }
+    if (kind === "uvx" && isBatchShim(candidate)) continue;
     if (isExecutable(candidate)) return candidate;
   }
   return null;
@@ -89,6 +95,9 @@ function installUv() {
   if (process.env.DB_MCP_NO_AUTO_INSTALL === "1") {
     return { ok: false, reason: "DB_MCP_NO_AUTO_INSTALL=1" };
   }
+
+  // Keep installer chatter off stdout — MCP stdio clients treat stdout as protocol.
+  const installStdio = ["ignore", process.stderr, process.stderr];
 
   if (isWin) {
     const ps = spawnSync(
@@ -100,7 +109,7 @@ function installUv() {
         "-Command",
         "irm https://astral.sh/uv/install.ps1 | iex",
       ],
-      { stdio: "inherit", shell: false, windowsHide: true }
+      { stdio: installStdio, shell: false, windowsHide: true }
     );
     return { ok: ps.status === 0, reason: ps.status === 0 ? null : `powershell exit ${ps.status}` };
   }
@@ -108,7 +117,7 @@ function installUv() {
   const sh = spawnSync(
     "sh",
     ["-c", "curl -LsSf https://astral.sh/uv/install.sh | sh"],
-    { stdio: "inherit", shell: false }
+    { stdio: installStdio, shell: false }
   );
   return { ok: sh.status === 0, reason: sh.status === 0 ? null : `sh exit ${sh.status}` };
 }
@@ -154,13 +163,23 @@ function resolveUvx() {
 }
 
 function findPython() {
-  const candidates = isWin ? ["py", "python", "python3"] : ["python3", "python"];
+  // Prefer an activated virtualenv so editable / env-local db_mcp is found.
+  const venv = (process.env.VIRTUAL_ENV || "").trim();
+  if (venv) {
+    const venvPy = isWin
+      ? path.join(venv, "Scripts", "python.exe")
+      : path.join(venv, "bin", "python");
+    if (isExecutable(venvPy)) {
+      return { command: venvPy, prefixArgs: ["-m", "db_mcp"] };
+    }
+  }
+
+  // Prefer `python` before the Windows py launcher so PATH/venv wins over a global runtime.
+  const candidates = isWin ? ["python", "python3", "py"] : ["python3", "python"];
   for (const name of candidates) {
     const hit = which(name);
     if (!hit) continue;
-    if (name === "py") {
-      return { command: hit, prefixArgs: ["-3", "-m", "db_mcp"] };
-    }
+    // Avoid `py -3`, which forces a global interpreter and skips the active env.
     return { command: hit, prefixArgs: ["-m", "db_mcp"] };
   }
   return null;

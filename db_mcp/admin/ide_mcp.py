@@ -208,16 +208,23 @@ def register_ide_mcp(
     *,
     project_root: Path | None = None,
     server_name: str = DEFAULT_SERVER_NAME,
+    remove_legacy_names: tuple[str, ...] = LEGACY_SERVER_NAMES,
 ) -> dict[str, str]:
     root = (project_root or _project_root_hint()).resolve()
     path = ide_config_path(ide)
     if ide == "vscode":
         result = _upsert_vscode_servers(
-            path, server_name=server_name, entry=build_vscode_entry(project_root=root)
+            path,
+            server_name=server_name,
+            entry=build_vscode_entry(project_root=root),
+            remove_legacy=remove_legacy_names,
         )
     else:
         result = _upsert_mcp_servers(
-            path, server_name=server_name, entry=build_mcp_entry(project_root=root)
+            path,
+            server_name=server_name,
+            entry=build_mcp_entry(project_root=root),
+            remove_legacy=remove_legacy_names,
         )
     result["ide"] = ide
     return result
@@ -228,10 +235,16 @@ def register_ides(
     *,
     project_root: Path | None = None,
     server_name: str = DEFAULT_SERVER_NAME,
+    remove_legacy_names: tuple[str, ...] = LEGACY_SERVER_NAMES,
 ) -> list[dict[str, str]]:
     targets = list(ides) if ides else list(SUPPORTED_IDES)
     return [
-        register_ide_mcp(ide, project_root=project_root, server_name=server_name)
+        register_ide_mcp(
+            ide,
+            project_root=project_root,
+            server_name=server_name,
+            remove_legacy_names=remove_legacy_names,
+        )
         for ide in targets
     ]
 
@@ -247,5 +260,9 @@ def register_user_mcp(
     server_name: str = DEFAULT_SERVER_NAME,
     remove_legacy_names: tuple[str, ...] = LEGACY_SERVER_NAMES,
 ) -> dict[str, str]:
-    _ = remove_legacy_names
-    return register_ide_mcp("cursor", project_root=project_root, server_name=server_name)
+    return register_ide_mcp(
+        "cursor",
+        project_root=project_root,
+        server_name=server_name,
+        remove_legacy_names=remove_legacy_names,
+    )

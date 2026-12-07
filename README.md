@@ -35,8 +35,9 @@ npx -y multi-db-mcp init --ide cursor
 **Python-native:**
 
 ```bash
-uvx multi-db-mcp
-# or:  uv tool install multi-db-mcp
+uv tool install multi-db-mcp
+# puts multi-db-mcp / multi-db-mcp-admin on PATH
+# ephemeral (no PATH install):  uvx multi-db-mcp
 # or:  pipx install multi-db-mcp
 # or:  pip install multi-db-mcp
 ```

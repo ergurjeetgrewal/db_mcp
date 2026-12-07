@@ -45,11 +45,34 @@ function run(command, args) {
     env: process.env,
     windowsHide: true,
   });
+
+  const forwardSignal = (signal) => {
+    if (!child.killed && child.pid) {
+      try {
+        child.kill(signal);
+      } catch {
+        // Child may already be gone.
+      }
+    }
+  };
+  const onSigInt = () => forwardSignal("SIGINT");
+  const onSigTerm = () => forwardSignal("SIGTERM");
+  process.on("SIGINT", onSigInt);
+  process.on("SIGTERM", onSigTerm);
+
+  const clearForwarding = () => {
+    process.off("SIGINT", onSigInt);
+    process.off("SIGTERM", onSigTerm);
+  };
+
   child.on("error", (err) => {
+    clearForwarding();
     process.stderr.write(`[multi-db-mcp] Failed to start ${command}: ${err.message}\n`);
     process.exit(1);
   });
   child.on("exit", (code, signal) => {
+    // Drop listeners before re-raising so the launcher can exit.
+    clearForwarding();
     if (signal) {
       process.kill(process.pid, signal);
       return;

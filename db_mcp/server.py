@@ -480,7 +480,7 @@ def _start_admin_sidecar(host: str, preferred_port: int) -> int | None:
                 exc,
             )
 
-        thread = threading.Thread(target=_run, name="multi-db-mcp-admin-sidecar", daemon=True)
+    thread = threading.Thread(target=_run, name="multi-db-mcp-admin-sidecar", daemon=True)
     thread.start()
     _admin_sidecar_started = True
     logger.info("Admin UI: http://%s:%s/admin (sidecar, open, no login)", host, port)
