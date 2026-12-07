@@ -35,10 +35,13 @@ npx -y multi-db-mcp init --ide cursor
 **Python-native:**
 
 ```bash
+# requires uv: https://docs.astral.sh/uv/getting-started/installation/
 uv tool install multi-db-mcp
-# puts multi-db-mcp / multi-db-mcp-admin on PATH
+# installs multi-db-mcp / multi-db-mcp-admin into uv's tool bin directory
+# if uv warns that this directory is not on PATH, run:  uv tool update-shell
+# then open a new shell
 # ephemeral (no PATH install):  uvx multi-db-mcp
-# or:  pipx install multi-db-mcp
+# or (no uv needed):  pipx install multi-db-mcp
 # or:  pip install multi-db-mcp
 ```
 

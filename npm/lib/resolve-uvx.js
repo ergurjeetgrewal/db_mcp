@@ -31,19 +31,31 @@ function candidateUvPaths() {
   return out;
 }
 
-function which(cmd) {
+function whichAll(cmd) {
   const finder = isWin ? "where" : "which";
   const result = spawnSync(finder, [cmd], {
     encoding: "utf8",
     shell: false,
     windowsHide: true,
   });
-  if (result.status !== 0) return null;
-  const line = String(result.stdout || "")
+  if (result.status !== 0) return [];
+  return String(result.stdout || "")
     .split(/\r?\n/)
     .map((s) => s.trim())
-    .find(Boolean);
-  return line || null;
+    .filter(Boolean);
+}
+
+function which(cmd) {
+  return whichAll(cmd)[0] || null;
+}
+
+function canRunPython(command) {
+  const probe = spawnSync(command, ["-c", ""], {
+    shell: false,
+    windowsHide: true,
+    stdio: "ignore",
+  });
+  return probe.status === 0;
 }
 
 function isExecutable(filePath) {
@@ -177,7 +189,9 @@ function findPython() {
   // Prefer `python` before the Windows py launcher so PATH/venv wins over a global runtime.
   const candidates = isWin ? ["python", "python3", "py"] : ["python3", "python"];
   for (const name of candidates) {
-    const hit = which(name);
+    // Batch shims need shell-aware spawn; App Installer aliases may fail to run.
+    // Skip both and keep searching so a usable py.exe can still win.
+    const hit = whichAll(name).find((p) => !isBatchShim(p) && canRunPython(p));
     if (!hit) continue;
     // Avoid `py -3`, which forces a global interpreter and skips the active env.
     return { command: hit, prefixArgs: ["-m", "db_mcp"] };

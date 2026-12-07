@@ -47,7 +47,9 @@ function run(command, args) {
   });
 
   const forwardSignal = (signal) => {
-    if (!child.killed && child.pid) {
+    // Prefer exit/signal status over child.killed — a successful earlier kill()
+    // leaves killed=true while the child may still be running and need SIGTERM.
+    if (child.exitCode === null && child.signalCode === null && child.pid) {
       try {
         child.kill(signal);
       } catch {
