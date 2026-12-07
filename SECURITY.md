@@ -1,0 +1,21 @@
+# Security Policy
+
+## Supported versions
+
+Security fixes are applied to the latest commit on `main` (and typically backported into active work on `main-dev` when needed).
+
+## Reporting a vulnerability
+
+Please **do not** open a public GitHub issue for security vulnerabilities.
+
+Use GitHub’s **private vulnerability reporting** for this repository:
+
+https://github.com/ergurjeetgrewal/db_mcp/security/advisories/new
+
+Include as much detail as you can (affected version/commit, reproduction steps, impact).
+
+We aim to acknowledge reports within **7 days** and to share an initial assessment or remediation plan within **14 days**. Timing may vary with severity and complexity.
+
+## Scope notes
+
+`db-mcp` stores encrypted database credentials locally and can execute SQL against configured infrastructures. Reports involving credential handling, unsafe defaults, or privilege escalation paths are especially welcome.
