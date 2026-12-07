@@ -8,13 +8,15 @@
  *
  * Env:
  *   DB_MCP_CMD              JSON array override, e.g. ["python","-m","db_mcp"]
- *   DB_MCP_PYTHON_PACKAGE   Spec for uvx (default multi-dbs-mcp==<this package version>)
+ *   DB_MCP_PYTHON_PACKAGE   Spec for uvx (default multi-dbs-mcp==<mapped version>)
+ *   DB_MCP_PYTHON_INDEX     Force testpypi index (staging); auto for *-dev.* npm versions
  *   DB_MCP_NO_AUTO_INSTALL  Set to 1 to skip auto-installing uv
  */
 
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { resolvePythonPackage } = require("../lib/python-package");
 const { findPython, resolveUvx } = require("../lib/resolve-uvx");
 
 function packageVersion() {
@@ -92,15 +94,16 @@ function main() {
   }
 
   const version = packageVersion();
-  const spec =
-    (process.env.DB_MCP_PYTHON_PACKAGE || "").trim() || `multi-dbs-mcp==${version}`;
+  const resolved = resolvePythonPackage(version);
 
   const { uvx, error } = resolveUvx();
   if (uvx) {
+    const where = resolved.staging ? "TestPyPI" : "PyPI";
     process.stderr.write(
-      `[multi-dbs-mcp] using uvx → ${spec} (Python package; Node is only a launcher)\n`
+      `[multi-dbs-mcp] using uvx → ${resolved.spec} from ${where} ` +
+        `(npm ${version}; Node is only a launcher)\n`
     );
-    run(uvx, [spec, ...argv]);
+    run(uvx, [...resolved.uvxIndexArgs, resolved.spec, ...argv]);
     return;
   }
 

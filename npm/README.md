@@ -5,15 +5,30 @@ Thin **npx** launcher for the [multi-dbs-mcp](https://pypi.org/project/multi-dbs
 Node does **not** replace Python: this package finds or installs [`uv`](https://docs.astral.sh/uv/), then runs:
 
 ```text
-uvx multi-dbs-mcp==<same version as this npm package>
+uvx multi-dbs-mcp==<mapped Python version>
 ```
 
-That pin is resolved from **PyPI**. npm dist-tag `next` is not published from `main-dev` yet (TestPyPI-only Python staging); use `latest` / a release version until staging channels are coordinated.
+## Channels
+
+| npm install | npm version shape | Python index | Python pin |
+|-------------|-------------------|--------------|------------|
+| `npx -y multi-dbs-mcp@next` | `0.1.0-dev.<N>` (from `main-dev`) | TestPyPI | `multi-dbs-mcp==0.1.0.dev<N>` |
+| `npx -y multi-dbs-mcp` / `@latest` | `0.1.0` (from `main` / `v*`) | PyPI | `multi-dbs-mcp==0.1.0` |
+
+Staging publishes only after the matching TestPyPI wheel is visible; production waits for PyPI the same way.
 
 ## Quick start (Cursor / MCP)
 
+Production:
+
 ```bash
 npx -y multi-dbs-mcp init --ide cursor
+```
+
+Staging (TestPyPI Python build):
+
+```bash
+npx -y multi-dbs-mcp@next init --ide cursor
 ```
 
 `init` registers the MCP server in your user IDE config from the installed launcher (npx shim, or pip/uv if that is what is on the machine).
@@ -21,7 +36,7 @@ npx -y multi-dbs-mcp init --ide cursor
 ## Requirements
 
 - Node.js 18+
-- Python 3.11+ (pulled via `uvx` / PyPI)
+- Python 3.11+ (pulled via `uvx` / PyPI or TestPyPI)
 - SQL Server: ODBC Driver 17/18 when needed
 
 ## Windows notes
@@ -35,7 +50,8 @@ npx -y multi-dbs-mcp init --ide cursor
 | Env | Meaning |
 |-----|---------|
 | `DB_MCP_CMD` | JSON array command override, e.g. `["python","-m","db_mcp"]` |
-| `DB_MCP_PYTHON_PACKAGE` | Alternate uvx spec (default `multi-dbs-mcp==<npm version>`) |
+| `DB_MCP_PYTHON_PACKAGE` | Alternate uvx spec (default mapped from this npm version) |
+| `DB_MCP_PYTHON_INDEX` | Set to `testpypi` to force TestPyPI indexes |
 | `DB_MCP_NO_AUTO_INSTALL` | `1` = do not auto-install uv |
 
 ## Source

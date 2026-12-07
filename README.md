@@ -19,6 +19,8 @@ Requires **Python 3.11+**. The npm path still needs Python (it launches the PyPI
 
 ```bash
 npx -y multi-dbs-mcp init --ide cursor
+# staging (main-dev → npm @next + TestPyPI Python):
+# npx -y multi-dbs-mcp@next init --ide cursor
 # or after pip/uv install:
 # multi-dbs-mcp init --ide cursor
 ```
