@@ -17,6 +17,19 @@ def _quote_ident(engine: str, name: str) -> str:
         return '.'.join((f'[{p}]' for p in parts))
     return f'"{name}"'
 
+
+def _active_predicate(engine: str, column_sql: str) -> str:
+    """Truthiness filter that works for boolean (Postgres) and tinyint/bit (MySQL/SQL Server)."""
+    if engine == 'postgres':
+        return f'{column_sql} IS TRUE'
+    return f'{column_sql} = 1'
+
+
+def _not_deleted_predicate(engine: str, column_sql: str) -> str:
+    if engine == 'postgres':
+        return f'COALESCE({column_sql}, FALSE) IS NOT TRUE'
+    return f'COALESCE({column_sql}, 0) = 0'
+
 def _safe_select_columns(cat: CatalogConfig) -> list[str]:
     cols = [cat.id_column, cat.name_column, cat.server_column, cat.database_column]
     if cat.port_column:
@@ -56,10 +69,10 @@ def resolve_catalog(infra: Infra, *, target_id: str | int | None, use_ro_server:
     where_extra = ''
     if cat.deleted_column:
         dcol = _quote_ident(infra.engine, cat.deleted_column)
-        where_extra += f' AND COALESCE({dcol}, 0) = 0'
+        where_extra += f' AND {_not_deleted_predicate(infra.engine, dcol)}'
     if cat.active_column:
         acol = _quote_ident(infra.engine, cat.active_column)
-        where_extra += f' AND {acol} = 1'
+        where_extra += f' AND {_active_predicate(infra.engine, acol)}'
     if infra.engine == 'sqlserver':
         sql = f'SELECT TOP 1 {select_list} FROM {table_sql} WHERE {id_sql} = %s{where_extra}'
         sql = sql.replace('%s', '?')
@@ -101,9 +114,17 @@ def lookup_catalog_targets(infra: Infra, *, query: str | None=None, target_id: s
     where = ['1=1']
     params: list[Any] = []
     if cat.deleted_column:
-        where.append(f'COALESCE({_quote_ident(infra.engine, cat.deleted_column)}, 0) = 0')
+        where.append(
+            _not_deleted_predicate(
+                infra.engine, _quote_ident(infra.engine, cat.deleted_column)
+            )
+        )
     if cat.active_column:
-        where.append(f'{_quote_ident(infra.engine, cat.active_column)} = 1')
+        where.append(
+            _active_predicate(
+                infra.engine, _quote_ident(infra.engine, cat.active_column)
+            )
+        )
     if target_id is not None and str(target_id).strip() != '':
         tid = str(target_id).strip()
         if not tid.isdigit():
