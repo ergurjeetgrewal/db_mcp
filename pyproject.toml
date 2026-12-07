@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=84.2.1", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -22,13 +22,13 @@ classifiers = [
   "Topic :: Database",
 ]
 dependencies = [
-  "mcp>=1.6.0,<2",
+  "mcp>=2.3.0,<3",
   "psycopg[binary]>=3.2",
-  "PyMySQL>=1.1",
+  "PyMySQL>=1.2.4",
   "pyodbc>=5.0",
-  "PyYAML>=6.0",
+  "PyYAML>=6.0.4",
   "sqlparse>=0.5",
-  "python-dotenv>=1.0",
+  "python-dotenv>=1.2.4",
   "cryptography>=42",
   "uvicorn>=0.30",
   "starlette>=0.37",
