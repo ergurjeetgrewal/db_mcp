@@ -1,0 +1,20 @@
+# Enforce: PRs into main must come from main-dev only.
+name: Require main-dev
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  check-source-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Allow only main-dev → main
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$HEAD_REF" != "main-dev" ]; then
+            echo "::error::PRs into main must come from main-dev (got: $HEAD_REF)"
+            exit 1
+          fi
+          echo "OK: PR source branch is main-dev"
