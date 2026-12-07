@@ -52,7 +52,7 @@ def _public_base_url(host: str, port: int) -> str:
 
 
 mcp = MCPServer(
-    "db-mcp",
+    "multi-dbs-mcp",
     instructions=(
         "Database MCP. Multi-infra: list_infras, then resolve_connection, "
         "then execute_sql on connection_ref for reads. "
@@ -60,6 +60,7 @@ mcp = MCPServer(
         "Flow: submit_sql_for_review → approve_review (human popup) → "
         "execute_approved_sql (second human popup before run). "
         "Use classify_sql / explain_sql / search_audit as helpers. "
+        "Use get_admin_url when the user needs the local Admin UI link/port. "
         "Direct infras: resolve with infra_id only. "
         "Catalog infras: resolve with infra_id + target_id. "
         "Unknown CALL/EXEC denied unless allowlisted. Never ask for or print passwords. "
@@ -87,6 +88,28 @@ def _json(data: Any) -> str:
 @mcp.tool(description="List database engines this MCP supports.")
 def list_engines() -> str:
     return _json(get_service().list_engines())
+
+
+@mcp.tool(
+    description=(
+        "Return the local Admin UI URL and whether it is reachable. "
+        "Use this when the user asks where Admin is or which port it uses."
+    )
+)
+def get_admin_url() -> str:
+    from db_mcp.admin.env_setup import read_admin_url
+
+    info = read_admin_url()
+    return _json(
+        {
+            "ok": True,
+            "admin_url": info["url"],
+            "host": info["host"],
+            "port": info["port"],
+            "reachable": info["reachable"] == "true",
+            "source": info["source"],
+        }
+    )
 
 
 @mcp.tool(description="List configured database infras plus policy/limits/review/hardening. No secrets.")
@@ -360,8 +383,8 @@ def search_audit(
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="db-mcp",
-        description="Database MCP (open local mode + /admin UI).",
+        prog="multi-dbs-mcp",
+        description="Multi-database MCP (open local mode + /admin UI).",
     )
     parser.add_argument(
         "--transport",
@@ -455,7 +478,12 @@ def _start_admin_sidecar(host: str, preferred_port: int) -> int | None:
 
     import uvicorn
 
-    from db_mcp.admin.env_setup import allocate_listen_port, upsert_env_value
+    from db_mcp.admin.env_setup import (
+        admin_ui_url,
+        allocate_listen_port,
+        persist_admin_url,
+        upsert_env_value,
+    )
 
     port = allocate_listen_port(host, preferred_port)
     if port != preferred_port:
@@ -468,6 +496,8 @@ def _start_admin_sidecar(host: str, preferred_port: int) -> int | None:
         )
 
     admin_app = create_admin_app()
+    url = admin_ui_url(host, port)
+    url_path = persist_admin_url(host, port)
 
     def _run() -> None:
         try:
@@ -480,10 +510,14 @@ def _start_admin_sidecar(host: str, preferred_port: int) -> int | None:
                 exc,
             )
 
-    thread = threading.Thread(target=_run, name="db-mcp-admin-sidecar", daemon=True)
+    thread = threading.Thread(target=_run, name="multi-dbs-mcp-admin-sidecar", daemon=True)
     thread.start()
     _admin_sidecar_started = True
-    logger.info("Admin UI: http://%s:%s/admin (sidecar, open, no login)", host, port)
+    # Distinct marker so IDE MCP logs / grepping can find the final URL.
+    logger.info("Admin UI: %s (sidecar, open, no login)", url)
+    logger.info("MULTI_DBS_MCP_ADMIN_URL=%s", url)
+    logger.info("Admin URL also saved at %s", url_path)
+    print(f"MULTI_DBS_MCP_ADMIN_URL={url}", file=sys.stderr, flush=True)
     return port
 
 
@@ -495,7 +529,7 @@ def main(argv: list[str] | None = None) -> None:
         _enable_control_plane()
     except Exception as exc:
         logger.error("control plane setup failed: %s", exc)
-        raise SystemExit(f"db-mcp control plane error: {exc}") from exc
+        raise SystemExit(f"multi-dbs-mcp control plane error: {exc}") from exc
 
     if http_mode:
         _wire_http_apps()
@@ -504,7 +538,7 @@ def main(argv: list[str] | None = None) -> None:
         _start_admin_sidecar(args.host, args.port)
 
     logger.info(
-        "starting db-mcp version=%s transport=%s host=%s port=%s auth=off sqlite=%s",
+        "starting multi-dbs-mcp version=%s transport=%s host=%s port=%s auth=off sqlite=%s",
         __version__,
         args.transport,
         args.host,
@@ -516,12 +550,18 @@ def main(argv: list[str] | None = None) -> None:
         logger.info("loaded %s infra(s): %s", len(svc.infras), ", ".join(sorted(svc.infras)))
     except ConfigError as exc:
         logger.error("config error: %s", exc)
-        raise SystemExit(f"db-mcp config error: {exc}") from exc
+        raise SystemExit(f"multi-dbs-mcp config error: {exc}") from exc
     if http_mode:
         path = STREAMABLE_HTTP_PATH if args.transport == "streamable-http" else SSE_PATH
         base = _public_base_url(args.host, args.port)
+        from db_mcp.admin.env_setup import persist_admin_url
+
+        admin = f"{base}/admin"
+        persist_admin_url(args.host, args.port)
         logger.info("MCP endpoint: %s%s", base, path)
-        logger.info("Admin UI: %s/admin (open, no login)", base)
+        logger.info("Admin UI: %s (open, no login)", admin)
+        logger.info("MULTI_DBS_MCP_ADMIN_URL=%s", admin)
+        print(f"MULTI_DBS_MCP_ADMIN_URL={admin}", file=sys.stderr, flush=True)
     try:
         if args.transport == "stdio":
             mcp.run(transport="stdio")

@@ -1,6 +1,7 @@
 # Secrets / local control plane
 .env
 *.env.local
+admin.url
 data/*.sqlite
 data/*.sqlite-*
 !.gitkeep
@@ -26,12 +27,17 @@ htmlcov/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+.cursor/mcp.json
 *.swp
 .DS_Store
 Thumbs.db
 
 # Local MCP / agent noise
 *.log
+
+# npm pack artifacts
+*.tgz
+npm/*.tgz
 
 # Local planning / notes (not committed)
 docs/

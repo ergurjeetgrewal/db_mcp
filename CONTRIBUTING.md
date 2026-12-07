@@ -1,6 +1,6 @@
-# Contributing to db-mcp
+# Contributing to multi-dbs-mcp
 
-Thanks for helping improve db-mcp.
+Thanks for helping improve multi-dbs-mcp (Python import package: `db_mcp`).
 
 ## Branch model
 

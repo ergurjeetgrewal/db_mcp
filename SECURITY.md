@@ -18,4 +18,4 @@ We aim to acknowledge reports within **7 days** and to share an initial assessme
 
 ## Scope notes
 
-`db-mcp` stores encrypted database credentials locally and can execute SQL against configured infrastructures. Reports involving credential handling, unsafe defaults, or privilege escalation paths are especially welcome.
+`multi-dbs-mcp` stores encrypted database credentials locally and can execute SQL against configured infrastructures. Reports involving credential handling, unsafe defaults, or privilege escalation paths are especially welcome.

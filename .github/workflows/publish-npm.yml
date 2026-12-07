@@ -1,0 +1,133 @@
+# Publish multi-dbs-mcp npm shim: latest on main / v* tags.
+# Prefer OIDC Trusted Publishing (no NPM_TOKEN). Fallback: environment secret NPM_TOKEN for bootstrap only.
+# Production always publishes a new version — bump package.json before release.
+# (No dist-tag promote path: OIDC tag-write needs npm >=11.21 + "Allow npm dist-tag".)
+name: Publish npm
+
+on:
+  push:
+    branches: [main-dev, main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Registry target
+        required: true
+        type: choice
+        options:
+          - npm-staging
+          - npm
+      dry_run:
+        description: Pack only (skip publish)
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-npm-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: npm
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+
+      - name: npm pack dry-run
+        run: npm pack --dry-run
+
+      - name: Upload npm package directory
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: npm/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Staging npm (@next) is deferred: the launcher pins multi-dbs-mcp==<npm version>
+  # from PyPI, while main-dev only publishes Python to TestPyPI. Re-enable once
+  # staging versions are coordinated (or the launcher resolves TestPyPI for @next).
+  publish-staging:
+    needs: pack
+    if: >
+      github.event_name == 'workflow_dispatch' &&
+      inputs.target == 'npm-staging' &&
+      inputs.dry_run == false
+    runs-on: ubuntu-latest
+    environment: npm-staging
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: npm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+
+      - name: Publish with dist-tag next
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "Using NPM_TOKEN bootstrap secret (remove after Trusted Publisher works)."
+          else
+            echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
+            unset NODE_AUTH_TOKEN
+          fi
+          npm publish --access public --tag next --provenance
+
+  publish-latest:
+    needs: pack
+    if: >
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'npm' && inputs.dry_run == false)
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: npm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+
+      - name: Publish with dist-tag latest
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "Using NPM_TOKEN bootstrap secret (remove after Trusted Publisher works)."
+          else
+            echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
+            unset NODE_AUTH_TOKEN
+          fi
+          NAME="$(node -p "require('./package.json').name")"
+          VERSION="$(node -p "require('./package.json').version")"
+          if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
+            echo "::error::${NAME}@${VERSION} already exists on npm. Bump npm/package.json (and pyproject.toml) before publishing."
+            exit 1
+          fi
+          npm publish --access public --provenance

@@ -48,7 +48,7 @@ class AuthSettingsLocal:
     def require_creds_key(self) -> None:
         if not self.creds_key.strip():
             raise ValueError(
-                "DB_MCP_CREDS_KEY must be set (run `db-mcp init` or `db-mcp-admin ensure-env`)"
+                "DB_MCP_CREDS_KEY must be set (run `multi-dbs-mcp init` or `multi-dbs-mcp-admin ensure-env`)"
             )
 
 

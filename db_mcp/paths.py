@@ -20,7 +20,13 @@ def _looks_like_checkout(root: Path) -> bool:
         text = pyproject.read_text(encoding="utf-8")
     except OSError:
         return False
-    return 'name = "db-mcp"' in text or "name = 'db-mcp'" in text
+    # Distribution name is multi-dbs-mcp; accept legacy db-mcp for older checkouts.
+    return (
+        'name = "multi-dbs-mcp"' in text
+        or "name = 'multi-dbs-mcp'" in text
+        or 'name = "db-mcp"' in text
+        or "name = 'db-mcp'" in text
+    )
 
 
 @lru_cache(maxsize=1)

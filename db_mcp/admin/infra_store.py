@@ -338,7 +338,7 @@ class InfraStore:
         if not out:
             logger.warning(
                 "DB_MCP_INFRA_SOURCE=db but no enabled infra_connections rows yet. "
-                "Add infras in Admin UI, or: db-mcp-admin seed-infras --config <yaml>. "
+                "Add infras in Admin UI, or: multi-dbs-mcp-admin seed-infras --config <yaml>. "
                 "MCP will start with an empty infra list."
             )
         return out

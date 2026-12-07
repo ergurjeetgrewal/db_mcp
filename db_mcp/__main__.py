@@ -8,6 +8,7 @@ _ADMIN_COMMANDS = {
     "init",
     "bootstrap",
     "ensure-env",
+    "admin-url",
     "register-mcp",
     "register-cursor-mcp",
     "init-db",
@@ -23,7 +24,7 @@ def main(argv: list[str] | None = None) -> None:
     if args and args[0] in _ADMIN_COMMANDS:
         from db_mcp.admin.cli import main as admin_main
 
-        # `db-mcp admin init` → strip the admin alias
+        # `multi-dbs-mcp admin init` → strip the admin alias
         if args[0] == "admin":
             raise SystemExit(admin_main(args[1:]))
         raise SystemExit(admin_main(args))
