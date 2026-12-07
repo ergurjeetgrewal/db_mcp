@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
 import sys
+import sysconfig
 from pathlib import Path
 from typing import Any, Literal
 
@@ -15,6 +17,7 @@ IdeName = Literal["cursor", "claude", "vscode"]
 SUPPORTED_IDES: tuple[IdeName, ...] = ("cursor", "claude", "vscode")
 
 DEFAULT_SERVER_NAME = "multi-dbs-mcp"
+NPM_PACKAGE_NAME = "multi-dbs-mcp"
 
 LEGACY_SERVER_NAMES = (
     "orion-db",
@@ -30,12 +33,75 @@ def _project_root_hint() -> Path:
     return data_home()
 
 
-def resolve_python_command(project_root: Path | None = None) -> tuple[str, list[str]]:
+def _script_dirs() -> list[Path]:
+    dirs: list[Path] = []
+    try:
+        dirs.append(Path(sysconfig.get_path("scripts")))
+    except Exception:
+        pass
+    try:
+        import site
+
+        # Windows pip --user: .../Python/PythonXYZ/Scripts (sibling of site-packages)
+        user_site = site.getusersitepackages()
+        if user_site:
+            dirs.append(Path(user_site).resolve().parent / "Scripts")
+            dirs.append(Path(user_site).resolve().parent / "bin")
+        user_base = getattr(site, "USER_BASE", None) or site.getuserbase()
+        if user_base:
+            base = Path(user_base)
+            dirs.append(base / "Scripts")
+            dirs.append(base / "bin")
+    except Exception:
+        pass
+    dirs.append(Path(sys.executable).resolve().parent)
+    # Dedupe while preserving order
+    seen: set[str] = set()
+    out: list[Path] = []
+    for d in dirs:
+        key = str(d)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(d)
+    return out
+
+
+def _find_cli(name: str) -> str | None:
+    """Resolve a console script even when Scripts/ is not on PATH (common on Windows pip --user)."""
+    found = shutil.which(name)
+    if found:
+        return found
+    if sys.platform == "win32":
+        found = shutil.which(f"{name}.exe")
+        if found:
+            return found
+
+    for scripts in _script_dirs():
+        for candidate in (scripts / name, scripts / f"{name}.exe"):
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
+def _find_npx() -> str | None:
+    return shutil.which("npx") or shutil.which("npx.cmd")
+
+
+def resolve_launch_command(project_root: Path | None = None) -> tuple[str, list[str]]:
     """
-    Prefer a local .venv when present (editable checkout), else the current interpreter.
-    Returns (command, args_prefix) so callers append transport flags.
+    Pick a launch command from whatever the user installed.
+
+    Order:
+    1. Editable checkout `.venv`
+    2. Checkout root → current interpreter `-m db_mcp` (local source wins over a global pip CLI)
+    3. pip / uv / pipx console script (`multi-dbs-mcp` or legacy `db-mcp`)
+    4. Same interpreter: `python -m db_mcp` when the package is importable
+    5. `npx -y multi-dbs-mcp` when npx is available (npm install path)
+    6. Current interpreter `-m db_mcp` as last resort
     """
     root = (project_root or _project_root_hint()).resolve()
+
     win = root / ".venv" / "Scripts" / "python.exe"
     nix = root / ".venv" / "bin" / "python"
     if win.is_file():
@@ -43,12 +109,38 @@ def resolve_python_command(project_root: Path | None = None) -> tuple[str, list[
     if nix.is_file():
         return str(nix), ["-m", "db_mcp"]
 
+    if _looks_like_checkout_root(root) and importlib.util.find_spec("db_mcp") is not None:
+        return sys.executable, ["-m", "db_mcp"]
+
     for cli_name in ("multi-dbs-mcp", "db-mcp"):
-        on_path = shutil.which(cli_name)
-        if on_path:
-            return on_path, []
+        on_disk = _find_cli(cli_name)
+        if on_disk:
+            return on_disk, []
+
+    if importlib.util.find_spec("db_mcp") is not None:
+        return sys.executable, ["-m", "db_mcp"]
+
+    npx = _find_npx()
+    if npx:
+        return npx, ["-y", NPM_PACKAGE_NAME]
 
     return sys.executable, ["-m", "db_mcp"]
+
+
+def resolve_python_command(project_root: Path | None = None) -> tuple[str, list[str]]:
+    """Back-compat alias for resolve_launch_command."""
+    return resolve_launch_command(project_root)
+
+
+def _looks_like_checkout_root(root: Path) -> bool:
+    pyproject = root / "pyproject.toml"
+    if not pyproject.is_file():
+        return False
+    try:
+        text = pyproject.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return 'name = "multi-dbs-mcp"' in text or "name = 'multi-dbs-mcp'" in text
 
 
 def build_mcp_entry(
@@ -57,7 +149,7 @@ def build_mcp_entry(
     include_cwd: bool = True,
 ) -> dict[str, Any]:
     root = (project_root or _project_root_hint()).resolve()
-    command, base_args = resolve_python_command(root)
+    command, base_args = resolve_launch_command(root)
     entry: dict[str, Any] = {
         "command": command,
         "args": [*base_args, "--transport", "stdio"],
@@ -67,7 +159,8 @@ def build_mcp_entry(
             "DB_MCP_TRANSPORT": "stdio",
         },
     }
-    if include_cwd and (root / "pyproject.toml").is_file():
+    # Only pin cwd for a real checkout — site-packages installs should not.
+    if include_cwd and _looks_like_checkout_root(root):
         entry["cwd"] = str(root)
     return entry
 
@@ -267,3 +360,13 @@ def register_user_mcp(
         server_name=server_name,
         remove_legacy_names=remove_legacy_names,
     )
+
+
+if __name__ == "__main__":
+    # ponytail: one runnable check for launch resolution
+    cmd, args = resolve_launch_command()
+    assert cmd and isinstance(args, list)
+    entry = build_mcp_entry()
+    assert entry["command"] == cmd
+    assert "--transport" in entry["args"]
+    print("ok", cmd, args)

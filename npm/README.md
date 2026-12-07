@@ -16,19 +16,7 @@ That pin is resolved from **PyPI**. npm dist-tag `next` is not published from `m
 npx -y multi-dbs-mcp init --ide cursor
 ```
 
-```json
-{
-  "mcpServers": {
-    "multi-dbs-mcp": {
-      "command": "npx",
-      "args": ["-y", "multi-dbs-mcp"],
-      "env": {
-        "DB_MCP_HOME": "C:\\Users\\YOU\\.db-mcp"
-      }
-    }
-  }
-}
-```
+`init` registers the MCP server in your user IDE config from the installed launcher (npx shim, or pip/uv if that is what is on the machine).
 
 ## Requirements
 
