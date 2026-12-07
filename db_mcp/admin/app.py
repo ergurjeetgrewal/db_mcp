@@ -211,7 +211,7 @@ def create_admin_app(*, prefix: str = ADMIN_PREFIX) -> Starlette:
 
     async def new_get(request: Request) -> Response:
         body = _infra_form(
-            action="{p}/infras/new",
+            action=f"{p}/infras/new",
             values={"is_enabled": True},
             is_new=True,
             csrf="",
@@ -242,7 +242,7 @@ def create_admin_app(*, prefix: str = ADMIN_PREFIX) -> Starlette:
             return RedirectResponse(f"{p}/infras", status_code=302)
         except Exception as exc:
             body = _infra_form(
-                action="{p}/infras/new",
+                action=f"{p}/infras/new",
                 values={k: form.get(k) for k in form},
                 is_new=True,
                 error=str(exc),
@@ -277,7 +277,7 @@ def create_admin_app(*, prefix: str = ADMIN_PREFIX) -> Starlette:
             "is_enabled": row.is_enabled,
         }
         body = _infra_form(
-            action=f"/infras/{escape(infra_id)}",
+            action=f"{p}/infras/{escape(infra_id)}",
             values=values,
             password_set=row.password_set,
             is_new=False,
@@ -319,7 +319,7 @@ def create_admin_app(*, prefix: str = ADMIN_PREFIX) -> Starlette:
             row = store.get_by_infra_id(infra_id)
             values = {k: form.get(k) for k in form}
             body = _infra_form(
-                action=f"/infras/{escape(infra_id)}",
+                action=f"{p}/infras/{escape(infra_id)}",
                 values=values,
                 password_set=bool(row and row.password_set),
                 error=str(exc),
