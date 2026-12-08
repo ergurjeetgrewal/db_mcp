@@ -131,7 +131,9 @@ jobs:
           echo "Waiting for Publish Python workflow on ${GITHUB_SHA}…"
           for i in $(seq 1 60); do
             # Same-commit Python publish; ignore in-progress/queued until done.
-            rows="$(gh run list --workflow=publish-python.yml --commit "$GITHUB_SHA" --limit 5 \
+            # No git checkout in this job (artifact-only) — pass --repo explicitly.
+            rows="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow=publish-python.yml \
+              --commit "$GITHUB_SHA" --limit 5 \
               --json databaseId,status,conclusion,createdAt)"
             conclusion="$(printf '%s' "$rows" | python -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0]["conclusion"] if rows else "")')"
             status="$(printf '%s' "$rows" | python -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0]["status"] if rows else "")')"
@@ -252,7 +254,9 @@ jobs:
           set -euo pipefail
           echo "Waiting for Publish Python workflow on ${GITHUB_SHA}…"
           for i in $(seq 1 60); do
-            rows="$(gh run list --workflow=publish-python.yml --commit "$GITHUB_SHA" --limit 5 \
+            # No git checkout in this job (artifact-only) — pass --repo explicitly.
+            rows="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow=publish-python.yml \
+              --commit "$GITHUB_SHA" --limit 5 \
               --json databaseId,status,conclusion,createdAt)"
             conclusion="$(printf '%s' "$rows" | python -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0]["conclusion"] if rows else "")')"
             status="$(printf '%s' "$rows" | python -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0]["status"] if rows else "")')"
