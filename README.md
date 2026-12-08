@@ -2,6 +2,10 @@
 
 <!-- mcp-name: io.github.ergurjeetgrewal/multi-dbs-mcp -->
 
+<p align="center">
+  <img src="assets/logo/wordmark.svg" alt="multi-dbs-mcp" width="400">
+</p>
+
 [![PyPI version](https://img.shields.io/pypi/v/multi-dbs-mcp)](https://pypi.org/project/multi-dbs-mcp/)
 [![npm version](https://img.shields.io/npm/v/multi-dbs-mcp)](https://www.npmjs.com/package/multi-dbs-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
