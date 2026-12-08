@@ -58,5 +58,5 @@ npx -y multi-dbs-mcp@next init --ide cursor
 
 ## Source
 
-GitHub: [ergurjeetgrewal/db_mcp](https://github.com/ergurjeetgrewal/db_mcp)  
+GitHub: [ergurjeetgrewal/multi-dbs-mcp](https://github.com/ergurjeetgrewal/multi-dbs-mcp)  
 Python import package name remains `db_mcp`; only the distribution name is `multi-dbs-mcp`.

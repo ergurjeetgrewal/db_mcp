@@ -9,7 +9,7 @@ Keep these distinct; do not “unify” them without an explicit rename project:
 
 | Layer | Name |
 |-------|------|
-| GitHub repo | `db_mcp` |
+| GitHub repo | `multi-dbs-mcp` |
 | Python import / module | `db_mcp` |
 | Published package (PyPI + npm) | `multi-dbs-mcp` |
 | Env / data home | `DB_MCP_*`, `~/.db-mcp` |

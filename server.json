@@ -4,7 +4,7 @@
   "title": "multi-dbs-mcp",
   "description": "Local MCP for MySQL, Postgres, SQL Server: policy-gated SQL, human write approval, Admin UI.",
   "repository": {
-    "url": "https://github.com/ergurjeetgrewal/db_mcp",
+    "url": "https://github.com/ergurjeetgrewal/multi-dbs-mcp",
     "source": "github"
   },
   "version": "0.1.4",
