@@ -94,6 +94,38 @@ def _find_npx() -> str | None:
     return shutil.which("npx") or shutil.which("npx.cmd")
 
 
+def _running_package_cli() -> str | None:
+    """If this process was started via a package console script, return the MCP CLI path."""
+    try:
+        argv0 = Path(sys.argv[0]).expanduser().resolve()
+    except OSError:
+        return None
+    if not argv0.is_file():
+        return None
+    name = argv0.name
+    lower = name.lower()
+    mapping = {
+        "multi-dbs-mcp": "multi-dbs-mcp",
+        "multi-dbs-mcp.exe": "multi-dbs-mcp.exe",
+        "db-mcp": "db-mcp",
+        "db-mcp.exe": "db-mcp.exe",
+        "multi-dbs-mcp-admin": "multi-dbs-mcp",
+        "multi-dbs-mcp-admin.exe": "multi-dbs-mcp.exe",
+        "db-mcp-admin": "db-mcp",
+        "db-mcp-admin.exe": "db-mcp.exe",
+    }
+    target_name = mapping.get(lower)
+    if not target_name:
+        return None
+    target = argv0 if target_name.lower() == lower else argv0.with_name(target_name)
+    if not target.is_file():
+        return None
+    # Mirror _find_cli: a readable-but-non-exec script must not become MCP command.
+    if sys.platform != "win32" and not os.access(target, os.X_OK):
+        return None
+    return str(target)
+
+
 def resolve_launch_command(project_root: Path | None = None) -> tuple[str, list[str]]:
     """
     Pick a launch command from whatever the user installed.
@@ -101,8 +133,9 @@ def resolve_launch_command(project_root: Path | None = None) -> tuple[str, list[
     Order:
     1. Editable checkout `.venv`
     2. Checkout root → current interpreter `-m db_mcp` (local source wins over a global pip CLI)
-    3. pip / uv / pipx console script (`multi-dbs-mcp` or legacy `db-mcp`)
-    4. Same interpreter: `python -m db_mcp` when the package is importable
+    3. Running entry point (console script that launched init, or importable `sys.executable`)
+       so `npx @next` / uvx staging does not snap to a different production PATH CLI
+    4. pip / uv / pipx console script (`multi-dbs-mcp` or legacy `db-mcp`)
     5. `npx -y multi-dbs-mcp` when npx is available (npm install path)
     6. Current interpreter `-m db_mcp` as last resort
     """
@@ -118,13 +151,17 @@ def resolve_launch_command(project_root: Path | None = None) -> tuple[str, list[
     if _looks_like_checkout_root(root) and importlib.util.find_spec("db_mcp") is not None:
         return sys.executable, ["-m", "db_mcp"]
 
+    # Prefer the build that is actually running init/register (uvx tool env, etc.).
+    running_cli = _running_package_cli()
+    if running_cli:
+        return running_cli, []
+    if importlib.util.find_spec("db_mcp") is not None:
+        return sys.executable, ["-m", "db_mcp"]
+
     for cli_name in ("multi-dbs-mcp", "db-mcp"):
         on_disk = _find_cli(cli_name)
         if on_disk:
             return on_disk, []
-
-    if importlib.util.find_spec("db_mcp") is not None:
-        return sys.executable, ["-m", "db_mcp"]
 
     npx = _find_npx()
     if npx:

@@ -1,7 +1,8 @@
-# Publish multi-dbs-mcp npm shim: latest on main / v* tags.
+# Publish multi-dbs-mcp npm shim:
+#   main-dev → dist-tag `next`  (version stamped 0.1.0-dev.<N>, pins TestPyPI)
+#   main / v* → dist-tag `latest` (package.json version, pins PyPI)
 # Prefer OIDC Trusted Publishing (no NPM_TOKEN). Fallback: environment secret NPM_TOKEN for bootstrap only.
-# Production always publishes a new version — bump package.json before release.
-# (No dist-tag promote path: OIDC tag-write needs npm >=11.21 + "Allow npm dist-tag".)
+# Production always publishes a new version — bump package.json (+ pyproject.toml) before release.
 name: Publish npm
 
 on:
@@ -37,6 +38,10 @@ defaults:
 jobs:
   pack:
     runs-on: ubuntu-latest
+    outputs:
+      npm_version: ${{ steps.meta.outputs.npm_version }}
+      python_version: ${{ steps.meta.outputs.python_version }}
+      channel: ${{ steps.meta.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
 
@@ -44,6 +49,38 @@ jobs:
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
+
+      # Align with publish-python.yml TestPyPI stamp: base.devN from SHA[:7] hex.
+      # npm semver uses 0.1.0-dev.<N>; launcher maps that to multi-dbs-mcp==0.1.0.devN.
+      - name: Stamp staging npm version
+        if: >
+          github.ref == 'refs/heads/main-dev' ||
+          (github.event_name == 'workflow_dispatch' && inputs.target == 'npm-staging')
+        run: |
+          node - <<'NODE'
+          const path = require("node:path");
+          const { stampStagingVersion } = require("./lib/python-package");
+          const version = stampStagingVersion(
+            path.join(process.cwd(), "package.json"),
+            process.env.GITHUB_SHA
+          );
+          console.log(`stamped staging npm version ${version}`);
+          NODE
+
+      - name: Record package metadata
+        id: meta
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "npm_version=${VERSION}" >> "$GITHUB_OUTPUT"
+          if [[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-dev\.([0-9]+)$ ]]; then
+            echo "python_version=${BASH_REMATCH[1]}.dev${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+            echo "channel=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "python_version=${VERSION}" >> "$GITHUB_OUTPUT"
+            echo "channel=latest" >> "$GITHUB_OUTPUT"
+          fi
+          echo "npm_version=${VERSION}"
+          cat "$GITHUB_OUTPUT"
 
       - name: npm pack dry-run
         run: npm pack --dry-run
@@ -56,15 +93,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Staging npm (@next) is deferred: the launcher pins multi-dbs-mcp==<npm version>
-  # from PyPI, while main-dev only publishes Python to TestPyPI. Re-enable once
-  # staging versions are coordinated (or the launcher resolves TestPyPI for @next).
   publish-staging:
     needs: pack
     if: >
-      github.event_name == 'workflow_dispatch' &&
-      inputs.target == 'npm-staging' &&
-      inputs.dry_run == false
+      (github.event_name == 'push' && github.ref == 'refs/heads/main-dev') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'npm-staging' && inputs.dry_run == false)
     runs-on: ubuntu-latest
     environment: npm-staging
     permissions:
@@ -74,24 +107,61 @@ jobs:
       run:
         working-directory: npm
     steps:
-      - uses: actions/checkout@v4
+      - name: Download npm package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: npm/
 
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
 
+      - name: Wait for matching TestPyPI version
+        env:
+          PYTHON_VERSION: ${{ needs.pack.outputs.python_version }}
+        run: |
+          set -euo pipefail
+          echo "Waiting for multi-dbs-mcp==${PYTHON_VERSION} on TestPyPI…"
+          url="https://test.pypi.org/pypi/multi-dbs-mcp/${PYTHON_VERSION}/json"
+          for i in $(seq 1 36); do
+            if curl -fsSL "$url" >/dev/null; then
+              echo "Found ${PYTHON_VERSION} on TestPyPI"
+              exit 0
+            fi
+            echo "attempt ${i}/36 — not visible yet; sleeping 10s"
+            sleep 10
+          done
+          echo "::error::Timed out waiting for TestPyPI multi-dbs-mcp==${PYTHON_VERSION}. Publish Python first / check Publish Python workflow."
+          exit 1
+
       - name: Publish with dist-tag next
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_VERSION: ${{ needs.pack.outputs.npm_version }}
         run: |
+          set -euo pipefail
           if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
             echo "Using NPM_TOKEN bootstrap secret (remove after Trusted Publisher works)."
           else
             echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
             unset NODE_AUTH_TOKEN
           fi
-          npm publish --access public --tag next --provenance
+          NAME="$(node -p "require('./package.json').name")"
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$VERSION" != "$NPM_VERSION" ]; then
+            echo "::error::Artifact version ${VERSION} != expected ${NPM_VERSION}"
+            exit 1
+          fi
+          if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
+            echo "::warning::${NAME}@${VERSION} already on npm — refreshing dist-tag next"
+            npm dist-tag add "${NAME}@${VERSION}" next
+          else
+            npm publish --access public --tag next --provenance
+          fi
+          echo "Published ${NAME}@${VERSION} with dist-tag next"
+          echo "Install: npx -y multi-dbs-mcp@next"
 
   publish-latest:
     needs: pack
@@ -107,17 +177,40 @@ jobs:
       run:
         working-directory: npm
     steps:
-      - uses: actions/checkout@v4
+      - name: Download npm package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: npm/
 
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
 
+      - name: Wait for matching PyPI version
+        env:
+          PYTHON_VERSION: ${{ needs.pack.outputs.python_version }}
+        run: |
+          set -euo pipefail
+          echo "Waiting for multi-dbs-mcp==${PYTHON_VERSION} on PyPI…"
+          url="https://pypi.org/pypi/multi-dbs-mcp/${PYTHON_VERSION}/json"
+          for i in $(seq 1 36); do
+            if curl -fsSL "$url" >/dev/null; then
+              echo "Found ${PYTHON_VERSION} on PyPI"
+              exit 0
+            fi
+            echo "attempt ${i}/36 — not visible yet; sleeping 10s"
+            sleep 10
+          done
+          echo "::error::Timed out waiting for PyPI multi-dbs-mcp==${PYTHON_VERSION}. Publish Python first / check Publish Python workflow."
+          exit 1
+
       - name: Publish with dist-tag latest
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          set -euo pipefail
           if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
             echo "Using NPM_TOKEN bootstrap secret (remove after Trusted Publisher works)."
           else
@@ -126,8 +219,14 @@ jobs:
           fi
           NAME="$(node -p "require('./package.json').name")"
           VERSION="$(node -p "require('./package.json').version")"
+          if [[ "$VERSION" == *-dev.* ]]; then
+            echo "::error::Refusing to publish staging version ${VERSION} as latest. Bump npm/package.json to a release version on main."
+            exit 1
+          fi
           if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
             echo "::error::${NAME}@${VERSION} already exists on npm. Bump npm/package.json (and pyproject.toml) before publishing."
             exit 1
           fi
           npm publish --access public --provenance
+          echo "Published ${NAME}@${VERSION} with dist-tag latest"
+          echo "Install: npx -y multi-dbs-mcp"
