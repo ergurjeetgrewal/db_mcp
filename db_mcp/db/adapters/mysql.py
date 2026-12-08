@@ -34,8 +34,11 @@ class MySQLAdapter(DatabaseAdapter):
                 if resolved.role == 'read':
                     try:
                         cur.execute('SET SESSION TRANSACTION READ ONLY')
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        raise RuntimeError(
+                            'Failed to enable MySQL session read-only for role=read; '
+                            'refusing to run SQL without the guard'
+                        ) from exc
                 cur.execute(sql, params)
                 return self._read_result(conn, cur, max_rows=max_rows)
         finally:

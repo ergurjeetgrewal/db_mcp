@@ -26,8 +26,11 @@ class PostgresAdapter(DatabaseAdapter):
                 if resolved.role == 'read':
                     try:
                         cur.execute('SET default_transaction_read_only TO on')
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        raise RuntimeError(
+                            'Failed to enable PostgreSQL default_transaction_read_only for role=read; '
+                            'refusing to run SQL without the guard'
+                        ) from exc
                 cur.execute(sql, params)
                 if cur.description is None:
                     affected = cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else None

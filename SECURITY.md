@@ -19,3 +19,8 @@ We aim to acknowledge reports within **7 days** and to share an initial assessme
 ## Scope notes
 
 `multi-dbs-mcp` stores encrypted database credentials locally and can execute SQL against configured infrastructures. Reports involving credential handling, unsafe defaults, or privilege escalation paths are especially welcome.
+
+### Read-role engine guards
+
+- **MySQL / PostgreSQL:** when an infra has `role: read`, the adapter enables a session read-only flag before running SQL. If that fails, execution is refused (fail closed).
+- **SQL Server:** there is no portable session read-only switch; `role: read` relies on SQL classification and policy gates. Prefer least-privilege DB logins for SQL Server read infras.

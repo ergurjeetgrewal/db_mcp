@@ -4,7 +4,7 @@ Local **Database MCP** for AI agents: resolve a connection across MySQL / Postgr
 
 No Docker. No cloud account. Your machines, your databases.
 
-> **Naming note:** The published distribution is **`multi-dbs-mcp`** (PyPI + npm). The Python import package remains **`db_mcp`** (`python -m db_mcp`). Env vars and the default data home stay `DB_MCP_*` / `~/.db-mcp` for compatibility.
+> **Naming note:** GitHub repo and Python import are **`db_mcp`**; the published distribution is **`multi-dbs-mcp`** (PyPI + npm). Env vars and the default data home stay `DB_MCP_*` / `~/.db-mcp` for compatibility.
 >
 > If you previously installed a local/pre-release build named `multi-db-mcp`, uninstall it first before installing `multi-dbs-mcp` in the same environment — both ship the `db_mcp` import package:
 > `pip uninstall multi-db-mcp`, `pipx uninstall multi-db-mcp`, `uv tool uninstall multi-db-mcp`, and/or `npm uninstall -g multi-db-mcp`.
@@ -161,20 +161,17 @@ LICENSE                 # MIT
 
 ## Publish (maintainers)
 
-PyPI and npm are prepared in-repo; first production upload is a manual step after Trusted Publisher / tokens are set. See local `docs/publish-pypi-npm-plan.md` (gitignored).
+Production publish is automated: bump version → PR to `main-dev` → promote `main-dev` → `main` (merge commit). CI publishes to PyPI + npm via Trusted Publishers. Optional human changelog: `gh release create v<ver>` after a green production run.
 
 ```bash
-# Build + check (Python)
+# Local build + check (Python)
 python -m pip install build twine
 python -m build
 twine check dist/*
 
-# Publish PyPI (when ready)
-twine upload dist/*
-# or: tag v0.1.0 after release workflow lands
-
-# npm shim dry-run / publish (version must match pyproject)
-cd npm && npm pack && npm publish --access public
+# Local npm shim dry-run (version must match pyproject)
+cd npm && npm pack
+# Prefer CI publish; local `npm publish` / `twine upload` only for emergencies
 ```
 
 ---
