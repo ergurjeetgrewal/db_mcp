@@ -17,8 +17,8 @@ feature / fork branch  →  PR  →  main-dev  →  PR  →  main
 Requires Python 3.11+.
 
 ```bash
-git clone https://github.com/ergurjeetgrewal/db_mcp.git
-cd db_mcp
+git clone https://github.com/ergurjeetgrewal/multi-dbs-mcp.git
+cd multi-dbs-mcp
 git checkout main-dev
 python -m venv .venv
 # Windows: .venv\Scripts\python.exe -m pip install -e ".[dev]"
@@ -69,7 +69,7 @@ LICENSE                 # MIT
 
 | Layer | Name |
 |-------|------|
-| GitHub repo | `db_mcp` |
+| GitHub repo | `multi-dbs-mcp` |
 | Python import / module | `db_mcp` |
 | Published package (PyPI + npm) | `multi-dbs-mcp` |
 | Env / data home | `DB_MCP_*`, `~/.db-mcp` |
@@ -105,7 +105,7 @@ Do **not** publish from a contributor machine unless CI is broken and owners app
 
 ### Official MCP Registry
 
-After PyPI/npm release **0.1.4+** (ownership strings in README + npm `mcpName`):
+After a PyPI/npm production release that includes ownership strings (README `mcp-name` + npm `mcpName`):
 
 ```bash
 mcp-publisher validate   # from repo root
@@ -113,12 +113,12 @@ mcp-publisher login github
 mcp-publisher publish
 ```
 
-Registry name: `io.github.ergurjeetgrewal/multi-dbs-mcp` (matches `server.json` and npm `mcpName`). The `multi-dbs-mcp` suffix is the public product name; the GitHub repo is still `db_mcp` until a rename.
+Registry name: `io.github.ergurjeetgrewal/multi-dbs-mcp` (matches `server.json`, npm `mcpName`, and the GitHub repo name).
 
 ### Glama
 
 1. Merge `glama.json` + `Dockerfile`.
-2. Re-run **Claim** on [the Glama listing](https://glama.ai/mcp/servers/ergurjeetgrewal/db_mcp) so metadata syncs.
+2. Re-run **Claim** on [the Glama listing](https://glama.ai/mcp/servers/ergurjeetgrewal/multi-dbs-mcp) so metadata syncs.
 
 ## Code owners
 

@@ -10,7 +10,7 @@ Please **do not** open a public GitHub issue for security vulnerabilities.
 
 Use GitHub’s **private vulnerability reporting** for this repository:
 
-https://github.com/ergurjeetgrewal/db_mcp/security/advisories/new
+https://github.com/ergurjeetgrewal/multi-dbs-mcp/security/advisories/new
 
 Include as much detail as you can (affected version/commit, reproduction steps, impact).
 

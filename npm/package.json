@@ -1,6 +1,6 @@
 {
   "name": "multi-dbs-mcp",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "mcpName": "io.github.ergurjeetgrewal/multi-dbs-mcp",
   "description": "Multi-database MCP server (npx wrapper → uvx multi-dbs-mcp)",
   "bin": {
@@ -18,12 +18,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ergurjeetgrewal/db_mcp.git"
+    "url": "git+https://github.com/ergurjeetgrewal/multi-dbs-mcp.git"
   },
   "bugs": {
-    "url": "https://github.com/ergurjeetgrewal/db_mcp/issues"
+    "url": "https://github.com/ergurjeetgrewal/multi-dbs-mcp/issues"
   },
-  "homepage": "https://github.com/ergurjeetgrewal/db_mcp#readme",
+  "homepage": "https://github.com/ergurjeetgrewal/multi-dbs-mcp#readme",
   "keywords": [
     "mcp",
     "model-context-protocol",

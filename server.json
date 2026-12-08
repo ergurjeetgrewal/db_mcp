@@ -4,15 +4,15 @@
   "title": "multi-dbs-mcp",
   "description": "Local MCP for MySQL, Postgres, SQL Server: policy-gated SQL, human write approval, Admin UI.",
   "repository": {
-    "url": "https://github.com/ergurjeetgrewal/db_mcp",
+    "url": "https://github.com/ergurjeetgrewal/multi-dbs-mcp",
     "source": "github"
   },
-  "version": "0.1.4",
+  "version": "0.1.5",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "multi-dbs-mcp",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "transport": {
         "type": "stdio"
       }
@@ -20,7 +20,7 @@
     {
       "registryType": "npm",
       "identifier": "multi-dbs-mcp",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "transport": {
         "type": "stdio"
       }

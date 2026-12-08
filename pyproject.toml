@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "multi-dbs-mcp"
-version = "0.1.4"
+version = "0.1.5"
 description = "Multi-database MCP server — resolve then raw SQL (MySQL, Postgres, SQL Server) with a local Admin UI"
 readme = "README.md"
 license = { text = "MIT" }
@@ -38,9 +38,9 @@ dependencies = [
 dev = ["pytest>=8.0"]
 
 [project.urls]
-Homepage = "https://github.com/ergurjeetgrewal/db_mcp"
-Repository = "https://github.com/ergurjeetgrewal/db_mcp"
-Issues = "https://github.com/ergurjeetgrewal/db_mcp/issues"
+Homepage = "https://github.com/ergurjeetgrewal/multi-dbs-mcp"
+Repository = "https://github.com/ergurjeetgrewal/multi-dbs-mcp"
+Issues = "https://github.com/ergurjeetgrewal/multi-dbs-mcp/issues"
 
 [project.scripts]
 multi-dbs-mcp = "db_mcp.__main__:main"

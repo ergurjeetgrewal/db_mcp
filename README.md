@@ -2,8 +2,13 @@
 
 <!-- mcp-name: io.github.ergurjeetgrewal/multi-dbs-mcp -->
 
+<p align="center">
+  <img src="assets/logo/wordmark.svg" alt="multi-dbs-mcp" width="400">
+</p>
+
 [![PyPI version](https://img.shields.io/pypi/v/multi-dbs-mcp)](https://pypi.org/project/multi-dbs-mcp/)
 [![npm version](https://img.shields.io/npm/v/multi-dbs-mcp)](https://www.npmjs.com/package/multi-dbs-mcp)
+[![multi-dbs-mcp MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/ergurjeetgrewal/multi-dbs-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ergurjeetgrewal/multi-dbs-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/pypi/pyversions/multi-dbs-mcp)](https://pypi.org/project/multi-dbs-mcp/)
 
@@ -174,7 +179,7 @@ Admin URL later: `multi-dbs-mcp-admin admin-url` or `npx -y multi-dbs-mcp admin-
 | Admin | `http://127.0.0.1:$DB_MCP_PORT/admin` |
 | PyPI / npm name | `multi-dbs-mcp` |
 | Python import | `db_mcp` |
-| GitHub repo | [`ergurjeetgrewal/db_mcp`](https://github.com/ergurjeetgrewal/db_mcp) |
+| GitHub repo | [`ergurjeetgrewal/multi-dbs-mcp`](https://github.com/ergurjeetgrewal/multi-dbs-mcp) |
 
 ## Requirements
 
