@@ -56,11 +56,16 @@ function resolvePythonPackage(npmVersion) {
     staging: true,
     indexUrl: TEST_PYPI_SIMPLE,
     extraIndexUrl: PYPI_SIMPLE,
-    // Prefer explicit flags over ambient UV_* so MCP env stays predictable.
+    // uv: --extra-index-url outranks --index-url, and first-index stops at the
+    // first index that has the package name. Prefer --index (TestPyPI) over
+    // --default-index (PyPI), with unsafe-best-match so an exact .devN pin can
+    // still resolve from TestPyPI while dependencies come from PyPI.
     uvxIndexArgs: [
-      "--index-url",
+      "--index-strategy",
+      "unsafe-best-match",
+      "--index",
       TEST_PYPI_SIMPLE,
-      "--extra-index-url",
+      "--default-index",
       PYPI_SIMPLE,
     ],
   };

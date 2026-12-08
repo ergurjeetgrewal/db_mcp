@@ -31,7 +31,7 @@ Staging (TestPyPI Python build):
 npx -y multi-dbs-mcp@next init --ide cursor
 ```
 
-`init` registers the MCP server in your user IDE config from the installed launcher (npx shim, or pip/uv if that is what is on the machine).
+`init` registers the MCP server from the **same build that ran init** (the uvx/tool interpreter for `@next`, not a different production `multi-dbs-mcp` that happens to be on `PATH`).
 
 ## Requirements
 
