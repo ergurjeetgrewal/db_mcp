@@ -1,7 +1,11 @@
 # Publish multi-dbs-mcp npm shim:
 #   main-dev → dist-tag `next`  (version stamped 0.1.0-dev.<N>, pins TestPyPI)
 #   main / v* → dist-tag `latest` (package.json version, pins PyPI)
-# Prefer OIDC Trusted Publishing (no NPM_TOKEN). Fallback: environment secret NPM_TOKEN for bootstrap only.
+# Auth: OIDC Trusted Publishing only (id-token: write). Never set NODE_AUTH_TOKEN / NPM_TOKEN —
+# npm tokens under account 2FA return EOTP in CI (cannot supply OTP). First create the package
+# with a local `npm publish` (interactive 2FA), then add Trusted Publisher on npmjs.com for
+# workflow filename publish-npm.yml + environment (npm-staging / npm). Remove any NPM_TOKEN
+# secrets from those GitHub Environments so token auth cannot shadow OIDC.
 # Production always publishes a new version — bump package.json (+ pyproject.toml) before release.
 name: Publish npm
 
@@ -121,6 +125,15 @@ jobs:
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
+          # Release publishes must not reuse a cached package-manager tree.
+          package-manager-cache: false
+
+      # OIDC trusted publish needs npm ≥ 11.5.1; dist-tag via OIDC needs ≥ 11.21.0.
+      - name: Ensure npm CLI for trusted publishing
+        run: |
+          set -euo pipefail
+          npm install -g npm@^11.21.0
+          npm --version
 
       - name: Wait for Publish Python + TestPyPI version
         env:
@@ -169,10 +182,11 @@ jobs:
 
       - name: Publish with dist-tag next
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_VERSION: ${{ needs.pack.outputs.npm_version }}
         run: |
           set -euo pipefail
+          # Token auth shadows OIDC and fails with EOTP under account 2FA — never set it.
+          unset NODE_AUTH_TOKEN || true
           NAME="$(node -p "require('./package.json').name")"
           VERSION="$(node -p "require('./package.json').version")"
           if [ "$VERSION" != "$NPM_VERSION" ]; then
@@ -191,30 +205,22 @@ jobs:
             exit 1
           fi
 
-          # First-ever package create cannot use OIDC alone — npm requires the
-          # package to exist before Trusted Publishing, or an Automation token.
-          package_exists=0
-          if npm view "${NAME}" name >/dev/null 2>&1; then
-            package_exists=1
-          fi
-          if [ "$package_exists" -eq 0 ] && [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+          # Trusted Publisher can only attach to an existing package (local first publish).
+          if ! npm view "${NAME}" name >/dev/null 2>&1; then
             echo "::error::npm package '${NAME}' does not exist yet."
-            echo "::error::Add GitHub Environment secret NPM_TOKEN (npm Automation token) on 'npm-staging', then re-run."
-            echo "::error::OIDC Trusted Publisher cannot create a brand-new package. After the first publish, remove NPM_TOKEN."
+            echo "::error::Publish once from your machine (npm login && npm publish --access public), then on"
+            echo "::error::npmjs.com → ${NAME} → Settings → Trusted Publisher add GitHub Actions:"
+            echo "::error::  repo ${GITHUB_REPOSITORY}, workflow publish-npm.yml, environment npm-staging."
+            echo "::error::Allow 'npm publish' (and 'npm dist-tag' if you refresh tags). First OIDC publish must succeed within 2 days."
             exit 1
           fi
 
-          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "Using NPM_TOKEN (bootstrap or fallback)."
-          else
-            echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
-            unset NODE_AUTH_TOKEN
-          fi
-
+          echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
           if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
             echo "::warning::${NAME}@${VERSION} already on npm — refreshing dist-tag next"
             npm dist-tag add "${NAME}@${VERSION}" next
           else
+            # Provenance is automatic under trusted publishing; --provenance keeps intent explicit.
             npm publish --access public --tag next --provenance
           fi
           echo "Published ${NAME}@${VERSION} with dist-tag next"
@@ -245,6 +251,13 @@ jobs:
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Ensure npm CLI for trusted publishing
+        run: |
+          set -euo pipefail
+          npm install -g npm@^11.21.0
+          npm --version
 
       - name: Wait for Publish Python + PyPI version
         env:
@@ -291,10 +304,9 @@ jobs:
           exit 1
 
       - name: Publish with dist-tag latest
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
+          unset NODE_AUTH_TOKEN || true
           NAME="$(node -p "require('./package.json').name")"
           VERSION="$(node -p "require('./package.json').version")"
           if [[ "$VERSION" == *-dev.* ]]; then
@@ -311,24 +323,16 @@ jobs:
             exit 1
           fi
 
-          package_exists=0
-          if npm view "${NAME}" name >/dev/null 2>&1; then
-            package_exists=1
-          fi
-          if [ "$package_exists" -eq 0 ] && [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+          if ! npm view "${NAME}" name >/dev/null 2>&1; then
             echo "::error::npm package '${NAME}' does not exist yet."
-            echo "::error::Add GitHub Environment secret NPM_TOKEN (npm Automation token) on 'npm', then re-run."
-            echo "::error::OIDC Trusted Publisher cannot create a brand-new package. After the first publish, remove NPM_TOKEN."
+            echo "::error::Publish once from your machine (npm login && npm publish --access public), then on"
+            echo "::error::npmjs.com → ${NAME} → Settings → Trusted Publisher add GitHub Actions:"
+            echo "::error::  repo ${GITHUB_REPOSITORY}, workflow publish-npm.yml, environment npm."
+            echo "::error::Allow 'npm publish'. First OIDC publish must succeed within 2 days."
             exit 1
           fi
 
-          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "Using NPM_TOKEN (bootstrap or fallback)."
-          else
-            echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
-            unset NODE_AUTH_TOKEN
-          fi
-
+          echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
           if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
             echo "::error::${NAME}@${VERSION} already exists on npm. Bump npm/package.json (and pyproject.toml) before publishing."
             exit 1
