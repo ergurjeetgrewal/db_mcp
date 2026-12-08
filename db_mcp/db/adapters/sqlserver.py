@@ -39,6 +39,8 @@ class SQLServerAdapter(DatabaseAdapter):
             conn.close()
 
     def execute(self, resolved: ResolvedConnection, sql: str, *, timeout_ms: int, max_rows: int, params: list[Any] | tuple[Any, ...] | None=None) -> AdapterResult:
+        # SQL Server has no portable session "read only" switch (unlike MySQL/Postgres).
+        # role=read still relies on SQL classification / policy gates before execute.
         conn = self._connect(resolved, timeout_ms=timeout_ms)
         try:
             cur = conn.cursor()

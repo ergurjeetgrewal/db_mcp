@@ -1,0 +1,14 @@
+---
+description: Fail-closed read-role guards in DB adapters
+globs: db_mcp/db/adapters/**/*.py
+alwaysApply: false
+---
+
+# Read-role adapters
+
+When `resolved.role == "read"`:
+
+- **MySQL / PostgreSQL:** enable the engine session read-only setting before SQL. If it fails, **raise** (do not `except: pass` and continue).
+- **SQL Server:** no portable session read-only API. Do not pretend; rely on policy/classification and document the gap. Prefer least-privilege DB users for read infras.
+
+Do not weaken policy gates because an adapter guard exists (or does not).

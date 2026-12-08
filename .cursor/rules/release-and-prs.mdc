@@ -1,0 +1,15 @@
+---
+description: Branch, PR, and version-bump rules for publishes
+alwaysApply: true
+---
+
+# Releases and PRs
+
+- Open feature/fix PRs against **`main-dev` only**. Never push directly to `main` or `main-dev`.
+- PRs into **`main`** must use head branch **`main-dev`** (repo gate). Prefer **Create a merge commit** (not squash) so ancestry stays mergeable.
+- **PyPI and npm versions are immutable.** Any change that should ship to production needs a version bump in all three:
+  - `pyproject.toml`
+  - `db_mcp/__init__.py` (`__version__`)
+  - `npm/package.json`
+- Staging (`main-dev`) stamps `*-dev.<N>` / `*.devN` from that base version; production (`main`) publishes the exact version. Do not reuse a version already on PyPI/npm.
+- Optional human changelog: after a green production publish, `gh release create v<ver>` (not required for install).
