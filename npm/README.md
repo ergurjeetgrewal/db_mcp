@@ -15,7 +15,7 @@ uvx multi-dbs-mcp==<mapped Python version>
 | `npx -y multi-dbs-mcp@next` | `<ver>-dev.<N>` (from `main-dev`) | TestPyPI | `multi-dbs-mcp==<ver>.dev<N>` |
 | `npx -y multi-dbs-mcp` / `@latest` | `<ver>` (from `main` / `v*`) | PyPI | `multi-dbs-mcp==<ver>` |
 
-`<ver>` is the version in `npm/package.json` / `pyproject.toml` (currently `0.1.3`).
+`<ver>` is the version in `npm/package.json` / `pyproject.toml` (keep in sync with `db_mcp/__init__.py`).
 
 Staging publishes only after the matching TestPyPI wheel is visible; production waits for PyPI the same way.
 

@@ -1,198 +1,205 @@
 # multi-dbs-mcp
 
-Local **Database MCP** for AI agents: resolve a connection across MySQL / Postgres / SQL Server, then run SQL with safety policy, optional human write approval, and a small Admin UI for credentials.
+<!-- mcp-name: io.github.ergurjeetgrewal/multi-dbs-mcp -->
 
-No Docker. No cloud account. Your machines, your databases.
+[![PyPI version](https://img.shields.io/pypi/v/multi-dbs-mcp)](https://pypi.org/project/multi-dbs-mcp/)
+[![npm version](https://img.shields.io/npm/v/multi-dbs-mcp)](https://www.npmjs.com/package/multi-dbs-mcp)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/pypi/pyversions/multi-dbs-mcp)](https://pypi.org/project/multi-dbs-mcp/)
 
-> **Naming note:** GitHub repo and Python import are **`db_mcp`**; the published distribution is **`multi-dbs-mcp`** (PyPI + npm). Env vars and the default data home stay `DB_MCP_*` / `~/.db-mcp` for compatibility.
->
-> If you previously installed a local/pre-release build named `multi-db-mcp`, uninstall it first before installing `multi-dbs-mcp` in the same environment — both ship the `db_mcp` import package:
-> `pip uninstall multi-db-mcp`, `pipx uninstall multi-db-mcp`, `uv tool uninstall multi-db-mcp`, and/or `npm uninstall -g multi-db-mcp`.
+**Local MCP server for MySQL, Postgres, and SQL Server** — resolve connections, run reads with policy guards, and gate writes behind human approval popups plus a local Admin UI for credentials.
 
----
+No Docker required for day-to-day use. No cloud account. Your machines, your databases.
 
-## Install (one-time)
+> **TODO:** Demo GIF — `init` → Admin UI → agent read → write attempt → approval popup → audit entry. Replace this block with `![Demo](docs/demo.gif)` when recorded.
 
-Requires **Python 3.11+**. The npm path still needs Python (it launches the PyPI package via `uvx`).
+## Quick start
 
-**Primary (MCP clients / Cursor):**
+Requires **Python 3.11+**. The `npx` path also needs Node 18+ (it launches the PyPI package via `uv`/`uvx`).
+
+**Fastest (Cursor / Claude / VS Code):**
 
 ```bash
 npx -y multi-dbs-mcp init --ide cursor
-# staging (main-dev → npm @next + TestPyPI Python):
-# npx -y multi-dbs-mcp@next init --ide cursor
-# (registers the env that ran init; editable checkout .venv still wins if present)
-# or after pip/uv install:
-# multi-dbs-mcp init --ide cursor
 ```
 
-`init` writes your IDE MCP config (`~/.cursor/mcp.json`, etc.) from whatever is installed — pip/uv console script, `python -m db_mcp`, or `npx -y multi-dbs-mcp`. Do not commit a project `.cursor/mcp.json`; registration is user-level.
+Reload MCP in your IDE, then open the Admin URL printed by init and add database infras under **Infras**.
 
-**Python-native:**
+**Python installs (same server, no Node):**
 
 ```bash
-# requires uv: https://docs.astral.sh/uv/getting-started/installation/
+pipx install multi-dbs-mcp
+multi-dbs-mcp init --ide all
+```
+
+```bash
+# with uv: https://docs.astral.sh/uv/getting-started/installation/
 uv tool install multi-dbs-mcp
-# installs multi-dbs-mcp / multi-dbs-mcp-admin into uv's tool bin directory
-# if uv warns that this directory is not on PATH, run:  uv tool update-shell
-# then open a new shell
-# ephemeral (no PATH install):  uvx multi-dbs-mcp
-# or (no uv needed):  pipx install multi-dbs-mcp
-# or:  pip install multi-dbs-mcp
+# one-off, no install:  uvx multi-dbs-mcp init --ide cursor
 ```
 
-From a clone (editable):
+Published entry points: **`multi-dbs-mcp`** and **`multi-dbs-mcp-admin`** (PyPI console scripts / npm bin). Legacy aliases `db-mcp` / `db-mcp-admin` still work but are not the install name — **do not** `pip install db-mcp` (that is a different PyPI project).
 
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\python.exe -m pip install -e .
-# macOS/Linux:
-.venv/bin/python -m pip install -e .
+## MCP client config (manual)
+
+`init` writes user-level configs automatically. To wire by hand, use the same shape `init` generates ([`db_mcp/admin/ide_mcp.py`](db_mcp/admin/ide_mcp.py)). Set `DB_MCP_HOME` to a writable directory (default after install: `~/.db-mcp`).
+
+**Cursor** — `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "multi-dbs-mcp": {
+      "command": "npx",
+      "args": ["-y", "multi-dbs-mcp", "--transport", "stdio"],
+      "env": {
+        "DB_MCP_HOME": "/home/you/.db-mcp",
+        "DB_MCP_INFRA_SOURCE": "db",
+        "DB_MCP_TRANSPORT": "stdio"
+      }
+    }
+  }
+}
 ```
 
-Legacy console scripts `db-mcp` / `db-mcp-admin` remain as aliases of `multi-dbs-mcp` / `multi-dbs-mcp-admin`.
+**Claude Desktop** — `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`; Windows: `%APPDATA%\Claude\claude_desktop_config.json`; Linux: `~/.config/Claude/claude_desktop_config.json`):
 
----
+```json
+{
+  "mcpServers": {
+    "multi-dbs-mcp": {
+      "command": "npx",
+      "args": ["-y", "multi-dbs-mcp", "--transport", "stdio"],
+      "env": {
+        "DB_MCP_HOME": "/home/you/.db-mcp",
+        "DB_MCP_INFRA_SOURCE": "db",
+        "DB_MCP_TRANSPORT": "stdio"
+      }
+    }
+  }
+}
+```
 
-## Init (wires your IDE)
+**VS Code** — user `mcp.json` (macOS: `~/Library/Application Support/Code/User/mcp.json`; Windows: `%APPDATA%\Code\User\mcp.json`; Linux: `~/.config/Code/User/mcp.json`):
+
+```json
+{
+  "servers": {
+    "multi-dbs-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "multi-dbs-mcp", "--transport", "stdio"],
+      "env": {
+        "DB_MCP_HOME": "/home/you/.db-mcp",
+        "DB_MCP_INFRA_SOURCE": "db",
+        "DB_MCP_TRANSPORT": "stdio"
+      }
+    }
+  }
+}
+```
+
+After `pipx` / `uv tool install`, you can use `"command": "multi-dbs-mcp"` with `"args": ["--transport", "stdio"]` instead of `npx`.
+
+## What it does
+
+1. **`list_infras` / `resolve_connection`** — pick an infra (direct or catalog multi-tenant) and get a short-lived `connection_ref` (no passwords in tool output).
+2. **Reads** — `execute_sql` on `connection_ref` when policy classifies the statement as a read.
+3. **Writes** — `submit_sql_for_review` → **`approve_review`** (human elicitation popup) → **`execute_approved_sql`** (second popup before the database runs).
+
+Helpers: `classify_sql`, `explain_sql`, `lookup_targets`, `ping_connection`, `search_audit`, `get_admin_url`.
+
+Defaults and limits come from [`config/policy.yaml`](config/policy.yaml) (overridable per deployment).
+
+## MCP tools
+
+| Tool | Purpose | Access |
+|------|---------|--------|
+| `list_engines` | Supported database engines | Read-only metadata |
+| `get_admin_url` | Local Admin UI URL / reachability | Read-only metadata |
+| `list_infras` | Configured infras + policy summary | Read-only metadata |
+| `get_infra` | One infra’s safe metadata | Read-only metadata |
+| `resolve_connection` | Build `connection_ref` | Read-only setup |
+| `lookup_targets` | Search catalog targets | Read-only metadata |
+| `ping_connection` | `SELECT 1` health check | Read-only |
+| `classify_sql` | Classify SQL without executing | Read-only |
+| `explain_sql` | Plan / estimate without full execute | Read-only |
+| `execute_sql` | Run SQL (read fast path; writes return review required) | Read path; write blocked |
+| `submit_sql_for_review` | Safety review → `review_id` | Prepares write |
+| `approve_review` | Human approval (elicitation) → `approval_token` | Write gate |
+| `execute_approved_sql` | Run reviewed write after second human confirm | **Destructive** (DB write) |
+| `search_audit` | Query SQLite audit log | Read-only metadata |
+
+## Safety model
+
+Safety is enforced in layers before any statement hits your databases:
+
+**Policy (class → allow/deny)** — [`config/policy.yaml`](config/policy.yaml) and [`db_mcp/safety/policy.py`](db_mcp/safety/policy.py). By default `allow_writes: false`, and classes `ddl`, `admin`, and `unknown` are denied. Reads are allowed on read-role infras; writes require a write-role infra *and* `allow_writes: true` (still subject to review below).
+
+**Statement guards** — [`db_mcp/safety/guards.py`](db_mcp/safety/guards.py): single-statement only, `LIMIT` required on `SELECT`, optional `SELECT *` ban, per-minute rate limit, timeout/row caps (tighter in `prod` / `review` environments), optional explain cost gate.
+
+**Write review** — [`db_mcp/safety/review.py`](db_mcp/safety/review.py): `submit_sql_for_review` scores dangerous patterns (e.g. unqualified `UPDATE`/`DELETE`, injection-like text, disallowed classes). Verdicts: `deny`, `needs_approval`, or `allow`. For configured environments (`review`, `prod` by default), writes need human approval even after a passing review.
+
+**Human-in-the-loop execution** — [`db_mcp/server.py`](db_mcp/server.py): `approve_review` and `execute_approved_sql` use MCP **elicitation** popups (`HumanWriteApproval`). Agents cannot complete a write without a person checking **Approve** twice (review step + execute step).
+
+**Hardening** — [`config/policy.yaml`](config/policy.yaml): procedure allowlists (unknown `CALL`/`EXEC` denied by default), column redaction for sensitive names (`password`, `token`, `ssn`, …), SQLite **audit** log, and a **circuit breaker** on repeated errors.
+
+**Credentials** — infra passwords live in a local SQLite control DB, encrypted with `DB_MCP_CREDS_KEY` from your data-home `.env` ([`db_mcp/auth/crypto.py`](db_mcp/auth/crypto.py)). They are not returned by MCP tools.
+
+## Init flags
 
 ```bash
 multi-dbs-mcp init --ide cursor
-# or: npx -y multi-dbs-mcp init --ide cursor
+# or: npx -y multi-dbs-mcp init --ide all
 ```
-
-What it does for you:
-
-1. Creates a data home (repo root when developing, otherwise `~/.db-mcp`)
-2. Writes `.env`, generates `DB_MCP_CREDS_KEY` if blank
-3. Picks a free Admin port (default prefer **8000**) and stores `DB_MCP_PORT`
-4. Initializes the local SQLite control DB
-5. Registers the **multi-dbs-mcp** MCP server in the IDE you chose
 
 | Flag | Meaning |
 |------|---------|
-| `--ide cursor` | Cursor user config `~/.cursor/mcp.json` |
+| `--ide cursor` | `~/.cursor/mcp.json` |
 | `--ide claude` | Claude Desktop config |
 | `--ide vscode` | VS Code user `mcp.json` |
 | `--ide all` | All of the above |
-| `--ide cursor,claude` | Comma-separated list |
-| `--port 8000` | Preferred Admin port (auto-falls back if busy) |
-| `--seed path.yaml` | Optional infra shells (see examples) |
+| `--port 8000` | Preferred Admin port (auto-fallback if busy) |
+| `--seed path.yaml` | Optional infra shells ([`examples/infras.seed.example.yaml`](examples/infras.seed.example.yaml)) |
 
-Then **reload MCP** in the IDE (that starts Admin). Init prints the final Admin URL; later you can rediscover it anytime:
-
-```bash
-multi-dbs-mcp-admin admin-url          # print URL + up/down (pip/uv install)
-multi-dbs-mcp-admin admin-url --open   # open in browser
-npx -y multi-dbs-mcp admin-url         # same via npx (no PATH scripts needed)
-npx -y multi-dbs-mcp admin-url --open
-```
-
-The same URL is written to `<data-home>/admin.url`, and agents can call the `get_admin_url` MCP tool.
-
-Add your database hosts and credentials under **Infras**. Passwords stay encrypted locally — never commit `.env`, `admin.url`, or `data/*.sqlite`.
-
-Same entrypoints:
-
-```bash
-multi-dbs-mcp-admin init --ide all
-python -m db_mcp init --ide vscode
-```
-
----
-
-## Day-to-day agent flow
-
-1. `list_infras` → see configured engines / roles  
-2. `resolve_connection` → get a `connection_ref` (direct: `infra_id` only; catalog: + `target_id`)  
-3. Reads: `execute_sql`  
-4. Writes: `submit_sql_for_review` → `approve_review` → `execute_approved_sql` (human popups)
-
----
-
-## Example seed (optional)
-
-Init does **not** load any company data. Copy the example and adapt:
-
-```bash
-multi-dbs-mcp-admin seed-infras --config examples/infras.seed.example.yaml
-```
-
-See [`examples/infras.seed.example.yaml`](examples/infras.seed.example.yaml) for direct MySQL/Postgres, catalog tenants, and SQL Server Windows-auth shapes.
-
-Policy defaults live in [`config/policy.yaml`](config/policy.yaml).
-
----
+Admin URL later: `multi-dbs-mcp-admin admin-url` or `npx -y multi-dbs-mcp admin-url`.
 
 ## Config cheat sheet
 
 | | |
 |---|---|
-| Data home | `DB_MCP_HOME` or `~/.db-mcp` (checkout uses repo root) |
+| Data home | `DB_MCP_HOME` or `~/.db-mcp` (editable checkout uses repo root) |
 | Control DB | `data/control.sqlite` under data home |
 | Env file | `<data-home>/.env` |
-| Admin | `multi-dbs-mcp-admin admin-url` → `http://127.0.0.1:$DB_MCP_PORT/admin` |
-| MCP server name | `multi-dbs-mcp` |
-| PyPI / npm | `multi-dbs-mcp` |
+| Admin | `http://127.0.0.1:$DB_MCP_PORT/admin` |
+| PyPI / npm name | `multi-dbs-mcp` |
 | Python import | `db_mcp` |
-
----
+| GitHub repo | [`ergurjeetgrewal/db_mcp`](https://github.com/ergurjeetgrewal/db_mcp) |
 
 ## Requirements
 
-- Python ≥ 3.11  
-- For SQL Server: ODBC Driver 17/18 (Windows auth uses your OS login)  
-- Network reachability to the databases you configure  
-- For `npx` installs: Node 18+ and network access so `uv`/`uvx` can fetch the PyPI package  
-
----
-
-## Layout
-
-```text
-db_mcp/                 # Python import package (MCP server + Admin + safety)
-npm/                    # Thin Node shim → uvx multi-dbs-mcp (npx UX)
-config/policy.yaml      # defaults (no secrets)
-examples/               # sample seed YAML only
-LICENSE                 # MIT
-```
-
----
-
-## Publish (maintainers)
-
-Production publish is automated: bump version → PR to `main-dev` → promote `main-dev` → `main` (merge commit). CI publishes to PyPI + npm via Trusted Publishers. Optional human changelog: `gh release create v<ver>` after a green production run.
-
-```bash
-# Local build + check (Python)
-python -m pip install build twine
-python -m build
-twine check dist/*
-
-# Local npm shim dry-run (version must match pyproject)
-cd npm && npm pack
-# Prefer CI publish; local `npm publish` / `twine upload` only for emergencies
-```
-
----
+- Python ≥ 3.11
+- SQL Server: ODBC Driver 17/18 when you use SQL Server infras
+- Network access to your databases
+- `npx` path: Node 18+ and network for first-time `uv` / PyPI fetch
 
 ## Troubleshooting
 
 | Issue | Fix |
 |-------|-----|
 | Tools missing in IDE | Re-run `multi-dbs-mcp init --ide <ide>`; reload MCP |
-| Admin port busy | Init / sidecar auto-picks a free port and updates `DB_MCP_PORT` |
+| Admin port busy | Init / sidecar picks a free port and updates `DB_MCP_PORT` |
 | Decrypt / missing key | `multi-dbs-mcp-admin ensure-env` or `multi-dbs-mcp init` |
 | Resolve / login failed | Admin → Infras → set username/password |
 | SQL Server Windows auth | Run the IDE as the domain user that can reach the server |
-| `npx` / `uvx` first run slow | Expected: downloads `uv` + PyPI wheel once; later starts use cache |
-
----
+| `npx` / `uvx` first run slow | Expected: downloads `uv` + wheel once; later uses cache |
+| Wrong PyPI package | Install **`multi-dbs-mcp`**, not `db-mcp` ([unrelated project](https://pypi.org/project/db-mcp/)) |
+| Old `multi-db-mcp` install | Uninstall `multi-db-mcp` before `multi-dbs-mcp` (same `db_mcp` import) |
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). PRs should target **`main-dev`**.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests target **`main-dev`**.
 
 ## Security
 
-See [SECURITY.md](SECURITY.md) for private vulnerability reporting.
+Report vulnerabilities privately — see [SECURITY.md](SECURITY.md).
