@@ -5,7 +5,10 @@
 # npm tokens under account 2FA return EOTP in CI (cannot supply OTP). First create the package
 # with a local `npm publish` (interactive 2FA), then add Trusted Publisher on npmjs.com for
 # workflow filename publish-npm.yml + environment (npm-staging / npm). Remove any NPM_TOKEN
-# secrets from those GitHub Environments so token auth cannot shadow OIDC.
+# secrets so token auth cannot shadow OIDC.
+# setup-node with registry-url writes _authToken=${NODE_AUTH_TOKEN} into NPM_CONFIG_USERCONFIG;
+# an empty/placeholder token makes npm skip OIDC on PUT and fail with E404 after provenance.
+# Use setup-node@v7 and strip _authToken before publish.
 # Production always publishes a new version — bump package.json (+ pyproject.toml) before release.
 name: Publish npm
 
@@ -121,7 +124,7 @@ jobs:
           name: npm-package
           path: npm/
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
@@ -134,6 +137,17 @@ jobs:
           set -euo pipefail
           npm install -g npm@^11.21.0
           npm --version
+
+      # setup-node registry-url writes _authToken=…; empty token blocks OIDC → E404 on PUT.
+      - name: Clear token auth so OIDC can publish
+        run: |
+          set -euo pipefail
+          unset NODE_AUTH_TOKEN || true
+          npmrc="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+          if [ -f "$npmrc" ]; then
+            sed -i '/_authToken/d' "$npmrc"
+            sed -i '/^always-auth=/d' "$npmrc"
+          fi
 
       - name: Wait for Publish Python + TestPyPI version
         env:
@@ -247,7 +261,7 @@ jobs:
           name: npm-package
           path: npm/
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
@@ -258,6 +272,17 @@ jobs:
           set -euo pipefail
           npm install -g npm@^11.21.0
           npm --version
+
+      # setup-node registry-url writes _authToken=…; empty token blocks OIDC → E404 on PUT.
+      - name: Clear token auth so OIDC can publish
+        run: |
+          set -euo pipefail
+          unset NODE_AUTH_TOKEN || true
+          npmrc="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+          if [ -f "$npmrc" ]; then
+            sed -i '/_authToken/d' "$npmrc"
+            sed -i '/^always-auth=/d' "$npmrc"
+          fi
 
       - name: Wait for Publish Python + PyPI version
         env:
