@@ -82,6 +82,9 @@ jobs:
           echo "npm_version=${VERSION}"
           cat "$GITHUB_OUTPUT"
 
+      - name: Ensure bin is executable
+        run: chmod +x bin/multi-dbs-mcp.js
+
       - name: npm pack dry-run
         run: npm pack --dry-run
 
@@ -103,6 +106,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      actions: read
     defaults:
       run:
         working-directory: npm
@@ -118,22 +122,47 @@ jobs:
           node-version: "24"
           registry-url: https://registry.npmjs.org
 
-      - name: Wait for matching TestPyPI version
+      - name: Wait for Publish Python + TestPyPI version
         env:
           PYTHON_VERSION: ${{ needs.pack.outputs.python_version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          echo "Waiting for multi-dbs-mcp==${PYTHON_VERSION} on TestPyPI…"
+          echo "Waiting for Publish Python workflow on ${GITHUB_SHA}…"
+          for i in $(seq 1 60); do
+            # Same-commit Python publish; ignore in-progress/queued until done.
+            rows="$(gh run list --workflow=publish-python.yml --commit "$GITHUB_SHA" --limit 5 \
+              --json databaseId,status,conclusion,createdAt)"
+            conclusion="$(printf '%s' "$rows" | python -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0]["conclusion"] if rows else "")')"
+            status="$(printf '%s' "$rows" | python -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0]["status"] if rows else "")')"
+            if [ "$conclusion" = "success" ]; then
+              echo "Publish Python succeeded for this SHA"
+              break
+            fi
+            if [ "$conclusion" = "failure" ] || [ "$conclusion" = "cancelled" ]; then
+              echo "::error::Publish Python ${conclusion} for ${GITHUB_SHA}. Fix that workflow before npm staging."
+              exit 1
+            fi
+            echo "attempt ${i}/60 — Publish Python status=${status:-missing} conclusion=${conclusion:-none}; sleeping 10s"
+            sleep 10
+            if [ "$i" -eq 60 ]; then
+              echo "::error::Timed out waiting for Publish Python on ${GITHUB_SHA}"
+              exit 1
+            fi
+          done
+
+          echo "Waiting for multi-dbs-mcp==${PYTHON_VERSION} on TestPyPI (CDN can lag after upload)…"
           url="https://test.pypi.org/pypi/multi-dbs-mcp/${PYTHON_VERSION}/json"
-          for i in $(seq 1 36); do
-            if curl -fsSL "$url" >/dev/null; then
+          for i in $(seq 1 48); do
+            code="$(curl -sS -o /tmp/tpp.json -w '%{http_code}' "$url" || true)"
+            if [ "$code" = "200" ]; then
               echo "Found ${PYTHON_VERSION} on TestPyPI"
               exit 0
             fi
-            echo "attempt ${i}/36 — not visible yet; sleeping 10s"
+            echo "attempt ${i}/48 — HTTP ${code}; sleeping 10s"
             sleep 10
           done
-          echo "::error::Timed out waiting for TestPyPI multi-dbs-mcp==${PYTHON_VERSION}. Publish Python first / check Publish Python workflow."
+          echo "::error::Timed out waiting for TestPyPI multi-dbs-mcp==${PYTHON_VERSION}."
           exit 1
 
       - name: Publish with dist-tag next
@@ -142,18 +171,32 @@ jobs:
           NPM_VERSION: ${{ needs.pack.outputs.npm_version }}
         run: |
           set -euo pipefail
-          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "Using NPM_TOKEN bootstrap secret (remove after Trusted Publisher works)."
-          else
-            echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
-            unset NODE_AUTH_TOKEN
-          fi
           NAME="$(node -p "require('./package.json').name")"
           VERSION="$(node -p "require('./package.json').version")"
           if [ "$VERSION" != "$NPM_VERSION" ]; then
             echo "::error::Artifact version ${VERSION} != expected ${NPM_VERSION}"
             exit 1
           fi
+          chmod +x bin/multi-dbs-mcp.js || true
+
+          # First-ever package create cannot use OIDC alone — npm requires the
+          # package to exist before Trusted Publishing, or an Automation token.
+          package_exists=0
+          if npm view "${NAME}" version >/dev/null 2>&1; then
+            package_exists=1
+          fi
+          if [ "$package_exists" -eq 0 ] && [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::error::npm package ${NAME} does not exist yet. First publish needs an Automation NPM_TOKEN on the npm-staging environment (Trusted Publisher OIDC cannot create a brand-new package). After the first publish, remove NPM_TOKEN and keep OIDC."
+            exit 1
+          fi
+
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "Using NPM_TOKEN (bootstrap or fallback)."
+          else
+            echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
+            unset NODE_AUTH_TOKEN
+          fi
+
           if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
             echo "::warning::${NAME}@${VERSION} already on npm — refreshing dist-tag next"
             npm dist-tag add "${NAME}@${VERSION}" next
@@ -173,6 +216,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      actions: read
     defaults:
       run:
         working-directory: npm
@@ -188,22 +232,46 @@ jobs:
           node-version: "24"
           registry-url: https://registry.npmjs.org
 
-      - name: Wait for matching PyPI version
+      - name: Wait for Publish Python + PyPI version
         env:
           PYTHON_VERSION: ${{ needs.pack.outputs.python_version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          echo "Waiting for Publish Python workflow on ${GITHUB_SHA}…"
+          for i in $(seq 1 60); do
+            rows="$(gh run list --workflow=publish-python.yml --commit "$GITHUB_SHA" --limit 5 \
+              --json databaseId,status,conclusion,createdAt)"
+            conclusion="$(printf '%s' "$rows" | python -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0]["conclusion"] if rows else "")')"
+            status="$(printf '%s' "$rows" | python -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0]["status"] if rows else "")')"
+            if [ "$conclusion" = "success" ]; then
+              echo "Publish Python succeeded for this SHA"
+              break
+            fi
+            if [ "$conclusion" = "failure" ] || [ "$conclusion" = "cancelled" ]; then
+              echo "::error::Publish Python ${conclusion} for ${GITHUB_SHA}. Fix that workflow before npm production."
+              exit 1
+            fi
+            echo "attempt ${i}/60 — Publish Python status=${status:-missing} conclusion=${conclusion:-none}; sleeping 10s"
+            sleep 10
+            if [ "$i" -eq 60 ]; then
+              echo "::error::Timed out waiting for Publish Python on ${GITHUB_SHA}"
+              exit 1
+            fi
+          done
+
           echo "Waiting for multi-dbs-mcp==${PYTHON_VERSION} on PyPI…"
           url="https://pypi.org/pypi/multi-dbs-mcp/${PYTHON_VERSION}/json"
-          for i in $(seq 1 36); do
-            if curl -fsSL "$url" >/dev/null; then
+          for i in $(seq 1 48); do
+            code="$(curl -sS -o /tmp/pypi.json -w '%{http_code}' "$url" || true)"
+            if [ "$code" = "200" ]; then
               echo "Found ${PYTHON_VERSION} on PyPI"
               exit 0
             fi
-            echo "attempt ${i}/36 — not visible yet; sleeping 10s"
+            echo "attempt ${i}/48 — HTTP ${code}; sleeping 10s"
             sleep 10
           done
-          echo "::error::Timed out waiting for PyPI multi-dbs-mcp==${PYTHON_VERSION}. Publish Python first / check Publish Python workflow."
+          echo "::error::Timed out waiting for PyPI multi-dbs-mcp==${PYTHON_VERSION}."
           exit 1
 
       - name: Publish with dist-tag latest
@@ -211,18 +279,30 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "Using NPM_TOKEN bootstrap secret (remove after Trusted Publisher works)."
-          else
-            echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
-            unset NODE_AUTH_TOKEN
-          fi
           NAME="$(node -p "require('./package.json').name")"
           VERSION="$(node -p "require('./package.json').version")"
           if [[ "$VERSION" == *-dev.* ]]; then
             echo "::error::Refusing to publish staging version ${VERSION} as latest. Bump npm/package.json to a release version on main."
             exit 1
           fi
+          chmod +x bin/multi-dbs-mcp.js || true
+
+          package_exists=0
+          if npm view "${NAME}" version >/dev/null 2>&1; then
+            package_exists=1
+          fi
+          if [ "$package_exists" -eq 0 ] && [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::error::npm package ${NAME} does not exist yet. First publish needs an Automation NPM_TOKEN on the npm environment. After the first publish, remove NPM_TOKEN and keep OIDC."
+            exit 1
+          fi
+
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "Using NPM_TOKEN (bootstrap or fallback)."
+          else
+            echo "Publishing via OIDC Trusted Publisher (no NPM_TOKEN)."
+            unset NODE_AUTH_TOKEN
+          fi
+
           if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
             echo "::error::${NAME}@${VERSION} already exists on npm. Bump npm/package.json (and pyproject.toml) before publishing."
             exit 1

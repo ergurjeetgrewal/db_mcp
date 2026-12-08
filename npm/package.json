@@ -3,8 +3,9 @@
   "version": "0.1.0",
   "description": "Multi-database MCP server (npx wrapper → uvx multi-dbs-mcp)",
   "bin": {
-    "multi-dbs-mcp": "./bin/multi-dbs-mcp.js"
+    "multi-dbs-mcp": "bin/multi-dbs-mcp.js"
   },
+
   "files": [
     "bin/",
     "lib/",
