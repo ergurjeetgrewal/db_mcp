@@ -31,7 +31,7 @@ Staging (TestPyPI Python build):
 npx -y multi-dbs-mcp@next init --ide cursor
 ```
 
-`init` registers the MCP server from the **same build that ran init** (the uvx/tool interpreter for `@next`, not a different production `multi-dbs-mcp` that happens to be on `PATH`).
+`init` registers the MCP server from the **same build that ran init** (the uvx/tool interpreter for `@next`, not a different production `multi-dbs-mcp` that happens to be on `PATH`). An editable checkout takes precedence: when the project root contains a `.venv` interpreter (or checkout-local `db_mcp`), `init` registers that interpreter instead.
 
 ## Requirements
 

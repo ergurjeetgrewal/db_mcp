@@ -7,10 +7,52 @@
  *   npm    0.1.0-dev.<N>  →  multi-dbs-mcp==0.1.0.dev<N> on TestPyPI
  * Production:
  *   npm    0.1.0          →  multi-dbs-mcp==0.1.0 on PyPI
+ *
+ * Staging installs the TestPyPI *wheel URL* via `uvx --from <url>` so only
+ * multi-dbs-mcp comes from TestPyPI; transitive deps resolve from default PyPI.
  */
+
+const { spawnSync } = require("node:child_process");
 
 const TEST_PYPI_SIMPLE = "https://test.pypi.org/simple/";
 const PYPI_SIMPLE = "https://pypi.org/simple/";
+const TEST_PYPI_JSON = "https://test.pypi.org/pypi/multi-dbs-mcp";
+
+/**
+ * Resolve a TestPyPI wheel/sdist URL for an exact Python version (sync).
+ * @param {string} pythonVersion e.g. 0.1.0.dev25054394
+ * @returns {string|null}
+ */
+function resolveTestPyPIArtifactUrl(pythonVersion) {
+  const apiUrl = `${TEST_PYPI_JSON}/${encodeURIComponent(pythonVersion)}/json`;
+  const script = `
+const https = require("https");
+https.get(${JSON.stringify(apiUrl)}, (res) => {
+  if (res.statusCode && res.statusCode >= 400) { process.exit(2); return; }
+  let raw = "";
+  res.on("data", (c) => { raw += c; });
+  res.on("end", () => {
+    try {
+      const data = JSON.parse(raw);
+      const urls = Array.isArray(data.urls) ? data.urls : [];
+      const wheel = urls.find((u) => u && u.packagetype === "bdist_wheel" && u.url);
+      const any = wheel || urls.find((u) => u && u.url);
+      if (!any) { process.exit(3); return; }
+      process.stdout.write(String(any.url));
+    } catch {
+      process.exit(1);
+    }
+  });
+}).on("error", () => process.exit(1));
+`;
+  const result = spawnSync(process.execPath, ["-e", script], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (result.status !== 0) return null;
+  const url = String(result.stdout || "").trim();
+  return url || null;
+}
 
 /**
  * @param {string} npmVersion
@@ -20,7 +62,9 @@ const PYPI_SIMPLE = "https://pypi.org/simple/";
  *   staging: boolean,
  *   indexUrl: string|null,
  *   extraIndexUrl: string|null,
+ *   uvxFrom: string|null,
  *   uvxIndexArgs: string[],
+ *   error: string|null,
  * }}
  */
 function resolvePythonPackage(npmVersion) {
@@ -37,7 +81,20 @@ function resolvePythonPackage(npmVersion) {
     pythonVersion = String(npmVersion || "0.1.0").trim() || "0.1.0";
   }
 
-  const spec = override || `multi-dbs-mcp==${pythonVersion}`;
+  if (override) {
+    return {
+      spec: override,
+      pythonVersion,
+      staging,
+      indexUrl: null,
+      extraIndexUrl: null,
+      uvxFrom: null,
+      uvxIndexArgs: [],
+      error: null,
+    };
+  }
+
+  const spec = `multi-dbs-mcp==${pythonVersion}`;
 
   if (!staging) {
     return {
@@ -46,7 +103,27 @@ function resolvePythonPackage(npmVersion) {
       staging: false,
       indexUrl: null,
       extraIndexUrl: null,
+      uvxFrom: null,
       uvxIndexArgs: [],
+      error: null,
+    };
+  }
+
+  // Pin only multi-dbs-mcp to TestPyPI via a direct artifact URL. Do not add
+  // TestPyPI as a general index — that would let transitive deps resolve there.
+  const artifactUrl = resolveTestPyPIArtifactUrl(pythonVersion);
+  if (!artifactUrl) {
+    return {
+      spec,
+      pythonVersion,
+      staging: true,
+      indexUrl: TEST_PYPI_SIMPLE,
+      extraIndexUrl: PYPI_SIMPLE,
+      uvxFrom: null,
+      uvxIndexArgs: [],
+      error:
+        `Could not resolve TestPyPI artifact for ${spec}. ` +
+        "Confirm Publish Python succeeded for this stamp, then retry.",
     };
   }
 
@@ -56,18 +133,9 @@ function resolvePythonPackage(npmVersion) {
     staging: true,
     indexUrl: TEST_PYPI_SIMPLE,
     extraIndexUrl: PYPI_SIMPLE,
-    // uv: --extra-index-url outranks --index-url, and first-index stops at the
-    // first index that has the package name. Prefer --index (TestPyPI) over
-    // --default-index (PyPI), with unsafe-best-match so an exact .devN pin can
-    // still resolve from TestPyPI while dependencies come from PyPI.
-    uvxIndexArgs: [
-      "--index-strategy",
-      "unsafe-best-match",
-      "--index",
-      TEST_PYPI_SIMPLE,
-      "--default-index",
-      PYPI_SIMPLE,
-    ],
+    uvxFrom: artifactUrl,
+    uvxIndexArgs: [],
+    error: null,
   };
 }
 
@@ -102,5 +170,6 @@ module.exports = {
   PYPI_SIMPLE,
   TEST_PYPI_SIMPLE,
   resolvePythonPackage,
+  resolveTestPyPIArtifactUrl,
   stampStagingVersion,
 };

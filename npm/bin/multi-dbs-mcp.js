@@ -95,12 +95,24 @@ function main() {
 
   const version = packageVersion();
   const resolved = resolvePythonPackage(version);
+  if (resolved.error) {
+    process.stderr.write(`[multi-dbs-mcp] ${resolved.error}\n`);
+    process.exit(1);
+  }
 
   const { uvx, error } = resolveUvx();
   if (uvx) {
-    const where = resolved.staging ? "TestPyPI" : "PyPI";
+    if (resolved.uvxFrom) {
+      process.stderr.write(
+        `[multi-dbs-mcp] using uvx --from TestPyPI wheel for ${resolved.spec} ` +
+          `(deps from PyPI; npm ${version})\n`
+      );
+      // Direct artifact URL: only multi-dbs-mcp comes from TestPyPI.
+      run(uvx, ["--from", resolved.uvxFrom, "multi-dbs-mcp", ...argv]);
+      return;
+    }
     process.stderr.write(
-      `[multi-dbs-mcp] using uvx → ${resolved.spec} from ${where} ` +
+      `[multi-dbs-mcp] using uvx → ${resolved.spec} from PyPI ` +
         `(npm ${version}; Node is only a launcher)\n`
     );
     run(uvx, [...resolved.uvxIndexArgs, resolved.spec, ...argv]);

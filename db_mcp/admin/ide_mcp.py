@@ -118,7 +118,12 @@ def _running_package_cli() -> str | None:
     if not target_name:
         return None
     target = argv0 if target_name.lower() == lower else argv0.with_name(target_name)
-    return str(target) if target.is_file() else None
+    if not target.is_file():
+        return None
+    # Mirror _find_cli: a readable-but-non-exec script must not become MCP command.
+    if sys.platform != "win32" and not os.access(target, os.X_OK):
+        return None
+    return str(target)
 
 
 def resolve_launch_command(project_root: Path | None = None) -> tuple[str, list[str]]:
