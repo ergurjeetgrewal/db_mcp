@@ -177,16 +177,28 @@ jobs:
             echo "::error::Artifact version ${VERSION} != expected ${NPM_VERSION}"
             exit 1
           fi
-          chmod +x bin/multi-dbs-mcp.js || true
+          chmod +x bin/multi-dbs-mcp.js
+          # CRLF shebangs make npm drop the bin entry ("script name … was invalid").
+          if ! head -1 bin/multi-dbs-mcp.js | tr -d '\r' | grep -qx '#!/usr/bin/env node'; then
+            echo "::error::bin/multi-dbs-mcp.js must start with LF shebang: #!/usr/bin/env node"
+            od -c bin/multi-dbs-mcp.js | head -2
+            exit 1
+          fi
+          if grep -q $'\r' bin/multi-dbs-mcp.js; then
+            echo "::error::bin/multi-dbs-mcp.js contains CRLF; convert to LF before publish"
+            exit 1
+          fi
 
           # First-ever package create cannot use OIDC alone — npm requires the
           # package to exist before Trusted Publishing, or an Automation token.
           package_exists=0
-          if npm view "${NAME}" version >/dev/null 2>&1; then
+          if npm view "${NAME}" name >/dev/null 2>&1; then
             package_exists=1
           fi
           if [ "$package_exists" -eq 0 ] && [ -z "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "::error::npm package ${NAME} does not exist yet. First publish needs an Automation NPM_TOKEN on the npm-staging environment (Trusted Publisher OIDC cannot create a brand-new package). After the first publish, remove NPM_TOKEN and keep OIDC."
+            echo "::error::npm package '${NAME}' does not exist yet."
+            echo "::error::Add GitHub Environment secret NPM_TOKEN (npm Automation token) on 'npm-staging', then re-run."
+            echo "::error::OIDC Trusted Publisher cannot create a brand-new package. After the first publish, remove NPM_TOKEN."
             exit 1
           fi
 
@@ -285,14 +297,24 @@ jobs:
             echo "::error::Refusing to publish staging version ${VERSION} as latest. Bump npm/package.json to a release version on main."
             exit 1
           fi
-          chmod +x bin/multi-dbs-mcp.js || true
+          chmod +x bin/multi-dbs-mcp.js
+          if ! head -1 bin/multi-dbs-mcp.js | tr -d '\r' | grep -qx '#!/usr/bin/env node'; then
+            echo "::error::bin/multi-dbs-mcp.js must start with LF shebang: #!/usr/bin/env node"
+            exit 1
+          fi
+          if grep -q $'\r' bin/multi-dbs-mcp.js; then
+            echo "::error::bin/multi-dbs-mcp.js contains CRLF; convert to LF before publish"
+            exit 1
+          fi
 
           package_exists=0
-          if npm view "${NAME}" version >/dev/null 2>&1; then
+          if npm view "${NAME}" name >/dev/null 2>&1; then
             package_exists=1
           fi
           if [ "$package_exists" -eq 0 ] && [ -z "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "::error::npm package ${NAME} does not exist yet. First publish needs an Automation NPM_TOKEN on the npm environment. After the first publish, remove NPM_TOKEN and keep OIDC."
+            echo "::error::npm package '${NAME}' does not exist yet."
+            echo "::error::Add GitHub Environment secret NPM_TOKEN (npm Automation token) on 'npm', then re-run."
+            echo "::error::OIDC Trusted Publisher cannot create a brand-new package. After the first publish, remove NPM_TOKEN."
             exit 1
           fi
 
