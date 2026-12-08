@@ -105,7 +105,7 @@ Do **not** publish from a contributor machine unless CI is broken and owners app
 
 ### Official MCP Registry
 
-After PyPI/npm release **0.1.4+** (ownership strings in README + npm `mcpName`):
+After a PyPI/npm production release that includes ownership strings (README `mcp-name` + npm `mcpName`):
 
 ```bash
 mcp-publisher validate   # from repo root
