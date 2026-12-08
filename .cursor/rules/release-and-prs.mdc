@@ -7,9 +7,44 @@ alwaysApply: true
 
 - Open feature/fix PRs against **`main-dev` only**. Never push directly to `main` or `main-dev`.
 - PRs into **`main`** must use head branch **`main-dev`** (repo gate). Prefer **Create a merge commit** (not squash) so ancestry stays mergeable.
-- **PyPI and npm versions are immutable.** Any change that should ship to production needs a version bump in all three:
-  - `pyproject.toml`
-  - `db_mcp/__init__.py` (`__version__`)
-  - `npm/package.json`
-- Staging (`main-dev`) stamps `*-dev.<N>` / `*.devN` from that base version; production (`main`) publishes the exact version. Do not reuse a version already on PyPI/npm.
+- **PyPI and npm versions are immutable.** Do not reuse a version already on PyPI/npm.
+- Staging (`main-dev`) stamps `*-dev.<N>` / `*.devN` from the base version in tree; production (`main`) publishes that exact base version.
 - Optional human changelog: after a green production publish, `gh release create v<ver>` (not required for install).
+
+## Version bump checklist
+
+When bumping `X.Y.Z` → `X.Y.Z'` (or any publish-bound version change), update **every** shipping pin, then prove nothing stale remains.
+
+### Must update (source of truth)
+
+1. `pyproject.toml` — `[project].version`
+2. `db_mcp/__init__.py` — `__version__`
+3. `npm/package.json` — `"version"`
+4. `server.json` — top-level `"version"` **and** every `packages[].version` (PyPI + npm entries)
+
+Keep those four identical. Staging CI stamps from this base; they must not drift.
+
+### Must scan and clear
+
+Run a repo-wide search for the **old** version string (e.g. `rg -n '0\.1\.4' $(git ls-files)`):
+
+- Docs that cite the shipping version (`README.md`, `npm/README.md`, `CONTRIBUTING.md`, `SECURITY.md`, etc.)
+- Registry / listing metadata (`server.json`, `glama.json` if it gains a version field)
+- Workflows, scripts, fixtures, examples, comments that pin this release
+
+**Update** any hit that names the product’s current/next release.  
+**Leave alone** illustrative semver *shapes* that are not this release (e.g. comments showing `0.1.0-dev.<N>` → `0.1.0.devN` mapping).  
+**Prefer version-agnostic docs** (“after a production release…”) over hardcoding `X.Y.Z` in CONTRIBUTING/process notes so bumps do not churn prose.
+
+### Do not treat as version pins
+
+- Live badges (`img.shields.io/pypi/v/...`, npm version badges) — they resolve at render time
+- Runtime `from db_mcp import __version__` usages — they follow `__init__.py`
+- CI stamp logic that *rewrites* version from the base — do not hardcode the new version there unless the workflow itself embeds a pin
+
+### Before opening / merging the bump PR
+
+- [ ] Four sources of truth all equal `X.Y.Z'`
+- [ ] `rg` for the old version on tracked files is empty (or only intentional historical notes you deliberately kept)
+- [ ] PR targets **`main-dev`**
+)
