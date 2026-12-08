@@ -1,0 +1,20 @@
+---
+description: Distribution vs import package naming
+alwaysApply: true
+---
+
+# Naming
+
+Keep these distinct; do not “unify” them without an explicit rename project:
+
+| Layer | Name |
+|-------|------|
+| GitHub repo | `db_mcp` |
+| Python import / module | `db_mcp` |
+| Published package (PyPI + npm) | `multi-dbs-mcp` |
+| Env / data home | `DB_MCP_*`, `~/.db-mcp` |
+| Legacy CLI aliases | `db-mcp`, `db-mcp-admin` (keep working) |
+
+- LICENSE / author strings should say **multi-dbs-mcp contributors**.
+- Docs may mention old `multi-db-mcp` only as an uninstall/migration note.
+- Prefer `multi-dbs-mcp` in user-facing install commands; `python -m db_mcp` is fine for local/dev.
