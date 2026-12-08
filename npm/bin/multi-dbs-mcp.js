@@ -94,14 +94,18 @@ function main() {
   }
 
   const version = packageVersion();
-  const resolved = resolvePythonPackage(version);
-  if (resolved.error) {
-    process.stderr.write(`[multi-dbs-mcp] ${resolved.error}\n`);
-    process.exit(1);
-  }
+  // Metadata only first — TestPyPI artifact lookup is only needed for uvx staging.
+  const meta = resolvePythonPackage(version, { fetchArtifact: false });
 
   const { uvx, error } = resolveUvx();
   if (uvx) {
+    const resolved = meta.staging
+      ? resolvePythonPackage(version, { fetchArtifact: true })
+      : meta;
+    if (resolved.error) {
+      process.stderr.write(`[multi-dbs-mcp] ${resolved.error}\n`);
+      process.exit(1);
+    }
     if (resolved.uvxFrom) {
       process.stderr.write(
         `[multi-dbs-mcp] using uvx --from TestPyPI wheel for ${resolved.spec} ` +

@@ -17,6 +17,7 @@ const { spawnSync } = require("node:child_process");
 const TEST_PYPI_SIMPLE = "https://test.pypi.org/simple/";
 const PYPI_SIMPLE = "https://pypi.org/simple/";
 const TEST_PYPI_JSON = "https://test.pypi.org/pypi/multi-dbs-mcp";
+const ARTIFACT_LOOKUP_TIMEOUT_MS = 15_000;
 
 /**
  * Resolve a TestPyPI wheel/sdist URL for an exact Python version (sync).
@@ -25,9 +26,10 @@ const TEST_PYPI_JSON = "https://test.pypi.org/pypi/multi-dbs-mcp";
  */
 function resolveTestPyPIArtifactUrl(pythonVersion) {
   const apiUrl = `${TEST_PYPI_JSON}/${encodeURIComponent(pythonVersion)}/json`;
+  const timeoutMs = ARTIFACT_LOOKUP_TIMEOUT_MS;
   const script = `
 const https = require("https");
-https.get(${JSON.stringify(apiUrl)}, (res) => {
+const req = https.get(${JSON.stringify(apiUrl)}, (res) => {
   if (res.statusCode && res.statusCode >= 400) { process.exit(2); return; }
   let raw = "";
   res.on("data", (c) => { raw += c; });
@@ -43,19 +45,25 @@ https.get(${JSON.stringify(apiUrl)}, (res) => {
       process.exit(1);
     }
   });
-}).on("error", () => process.exit(1));
+});
+req.setTimeout(${timeoutMs}, () => { req.destroy(); process.exit(4); });
+req.on("error", () => process.exit(1));
 `;
   const result = spawnSync(process.execPath, ["-e", script], {
     encoding: "utf8",
     windowsHide: true,
+    timeout: ARTIFACT_LOOKUP_TIMEOUT_MS + 1000,
   });
-  if (result.status !== 0) return null;
+  if (result.status !== 0 || result.error) return null;
   const url = String(result.stdout || "").trim();
   return url || null;
 }
 
 /**
  * @param {string} npmVersion
+ * @param {{ fetchArtifact?: boolean }} [options]
+ *   fetchArtifact: when true (uvx path), resolve the TestPyPI wheel URL.
+ *   Leave false for metadata-only so Python fallback does not need TestPyPI.
  * @returns {{
  *   spec: string,
  *   pythonVersion: string,
@@ -67,7 +75,8 @@ https.get(${JSON.stringify(apiUrl)}, (res) => {
  *   error: string|null,
  * }}
  */
-function resolvePythonPackage(npmVersion) {
+function resolvePythonPackage(npmVersion, options = {}) {
+  const fetchArtifact = Boolean(options.fetchArtifact);
   const override = (process.env.DB_MCP_PYTHON_PACKAGE || "").trim();
   const forceIndex = (process.env.DB_MCP_PYTHON_INDEX || "").trim().toLowerCase();
 
@@ -109,18 +118,27 @@ function resolvePythonPackage(npmVersion) {
     };
   }
 
+  const base = {
+    spec,
+    pythonVersion,
+    staging: true,
+    indexUrl: TEST_PYPI_SIMPLE,
+    extraIndexUrl: PYPI_SIMPLE,
+    uvxFrom: null,
+    uvxIndexArgs: [],
+    error: null,
+  };
+
+  if (!fetchArtifact) {
+    return base;
+  }
+
   // Pin only multi-dbs-mcp to TestPyPI via a direct artifact URL. Do not add
   // TestPyPI as a general index — that would let transitive deps resolve there.
   const artifactUrl = resolveTestPyPIArtifactUrl(pythonVersion);
   if (!artifactUrl) {
     return {
-      spec,
-      pythonVersion,
-      staging: true,
-      indexUrl: TEST_PYPI_SIMPLE,
-      extraIndexUrl: PYPI_SIMPLE,
-      uvxFrom: null,
-      uvxIndexArgs: [],
+      ...base,
       error:
         `Could not resolve TestPyPI artifact for ${spec}. ` +
         "Confirm Publish Python succeeded for this stamp, then retry.",
@@ -128,14 +146,8 @@ function resolvePythonPackage(npmVersion) {
   }
 
   return {
-    spec,
-    pythonVersion,
-    staging: true,
-    indexUrl: TEST_PYPI_SIMPLE,
-    extraIndexUrl: PYPI_SIMPLE,
+    ...base,
     uvxFrom: artifactUrl,
-    uvxIndexArgs: [],
-    error: null,
   };
 }
 
