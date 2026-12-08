@@ -208,10 +208,11 @@ def port_is_free(host: str, port: int) -> bool:
 
 def allocate_listen_port(host: str, preferred: int) -> int:
     """Use preferred port when free; otherwise bind :0 and return an ephemeral port."""
-    if preferred > 0 and port_is_free(host, preferred):
+    bind_host = _decode_env_scalar(host) or "127.0.0.1"
+    if preferred > 0 and port_is_free(bind_host, preferred):
         return preferred
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind((host, 0))
+        sock.bind((bind_host, 0))
         return int(sock.getsockname()[1])
 
 
