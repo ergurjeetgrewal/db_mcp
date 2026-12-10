@@ -9,6 +9,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/multi-dbs-mcp)](https://pypi.org/project/multi-dbs-mcp/)
 [![npm version](https://img.shields.io/npm/v/multi-dbs-mcp)](https://www.npmjs.com/package/multi-dbs-mcp)
 [![multi-dbs-mcp MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/ergurjeetgrewal/multi-dbs-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ergurjeetgrewal/multi-dbs-mcp)
+[![Multi Dbs MCP server](https://mcprush.com/badge/multi-dbs-mcp/score.svg)](https://mcprush.com/to/multi-dbs-mcp?ref=badge)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/pypi/pyversions/multi-dbs-mcp)](https://pypi.org/project/multi-dbs-mcp/)
 
